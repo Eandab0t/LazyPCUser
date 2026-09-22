@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Secrets
+.env
+.env.bak.*
+.env.*.bak
+
+# Session logs and history
+logs/
+history/
+*.session.json
+
+# Agent-written output files (auto-recreated at startup)
+Downloads/
+
+# Regenerable build artifacts
+dist/
+
+# Local AI-session leftovers
+.freebuff-stamp.js
+
+# Playwright browser profile (can contain cookies/logins)
+user_data/
+browser_data/

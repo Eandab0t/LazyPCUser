@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LazyPCUser — supervised browser agent</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>LazyPCUser</h1>
+  <span id="modelPill" class="pill">loading…</span>
+  <span id="profilePill" class="pill hidden"></span>
+  <span id="desktopPill" class="pill hidden"></span>
+  <span id="poolPill" class="pill hidden" title="Shared browser window health"></span>
+  <span id="gatePill" class="pill ok hidden" role="button" tabindex="0" aria-label="Toggle approval gate mode between supervised and auto"></span>
+  <button id="quickSettingsBtn" class="pill" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="quickSettings" title="Change common settings without editing .env">⚙ Quick settings</button>
+  <span class="model" id="modelLabel"></span>
+  <div class="spacer"></div>
+  <button id="paletteBtn" type="button" class="pill" title="Command palette (Ctrl/Cmd+K)" aria-label="Open the command palette" style="cursor:pointer">⌘K</button>
+  <button id="themeBtn" type="button" title="Toggle dark / light theme" aria-label="Toggle dark or light theme">☾</button>
+  <a href="https://github.com/browser-use/browser-use" target="_blank" rel="noreferrer">powered by browser-use</a>
+</header>
+
+<div class="shell">
+  <nav id="nav" aria-label="Main">
+    <a href="#/tasks" data-view="tasks" class="on">Tasks</a>
+    <a href="#/queue" data-view="queue">Queue<span id="navQueueBadge" class="nav-badge hidden"></span></a>
+    <a href="#/history" data-view="history">History</a>
+    <a href="#/audit" data-view="audit">Audit log</a>
+    <a href="#/settings" data-view="settings">Settings</a>
+    <a href="#/help" data-view="help">Help</a>
+  </nav>
+  <main>
+    <div class="view" id="view-tasks">
+      <div class="card">
+      <form id="taskForm">
+        <input id="taskInput" placeholder="Describe a task, e.g. “search eBay for a used ThinkPad T480 under $50 and list the best options”" autocomplete="off">
+        <button class="primary" id="startBtn" type="submit">Start</button>
+        <button id="queueBtn" type="button" title="Add to the queue instead of starting now - tasks run one at a time">+ Queue</button>
+      </form>
+      <div id="coach" class="hidden" aria-live="polite">
+        <span class="coach-item miss" id="coach_goal">○ goal</span>
+        <span class="coach-item miss" id="coach_output">○ output</span>
+        <span class="coach-item miss" id="coach_limits">○ limits</span>
+        <span class="coach-tip" id="coachTip"></span>
+      </div>
+      <div id="exampleRow">
+        <span class="hint">good task patterns — click to load one:</span>
+        <!-- chips injected by app.js -->
+      </div>
+      <div id="customRow" class="hidden">
+        <span class="hint">yours — click to load, ✕ deletes:</span>
+        <!-- custom chips injected by app.js -->
+      </div>
+      <div id="saveForm" class="hidden">
+        <input id="chipLabel" placeholder="chip label, e.g. “weekly forum post”" maxlength="40" autocomplete="off">
+        <button id="saveChipBtn" type="button" title="Save the task text above as a chip">Save chip</button>
+        <span class="hint" id="saveHint" style="font-size:11px; color:var(--dim)"></span>
+      </div>
+      <div class="card-toolbar">
+        <h2 style="flex:1; margin:0">Live status</h2>
+        <button class="deny" id="stopBtn" title="Stop this task immediately — works even if the card is stale or the feed dropped">⏹ Stop task</button>
+      </div>
+      <div id="statusLine"></div>
+      <div id="progressWrap" class="progress-wrap hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Task progress by agent steps">
+        <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+        <span id="progressText" class="progress-text"></span>
+      </div>
+    
+      </div>
+
+      <div id="approvalCard" class="card hidden">
+      <h3 id="apTitle">Waiting for you</h3>
+      <div id="apRiskHeader" class="risk-header medium">
+        <span id="apRisk" class="risk medium"></span> <span class="action-name" id="apAction"></span>
+      </div>
+      <p class="plain-line" id="apPlain"></p>
+      <table class="params-table" id="apTable"><tbody></tbody></table>
+      <div id="apWhy" class="hidden"></div>
+      <details id="apWhyBox" open>
+        <summary>Why this is gated</summary>
+        <div class="reasons" id="apReasons"></div>
+      </details>
+      <details id="apAdvanced">
+        <summary>Advanced — view / edit the raw JSON</summary>
+        <div class="params-box" id="apParams"></div>
+        <button class="ghost" id="apEdit" style="margin-top:6px">Edit JSON</button>
+      </details>
+      <!-- Question cards: the reply textarea is the answer (Send reply / R / Enter).
+           Action cards: note field + Approve/Deny. Buttons toggle per kind in
+           showApproval(). -->
+      <textarea id="apReply" class="hidden" placeholder="Type your answer for the agent…"></textarea>
+      <textarea id="apComment" placeholder="Optional note to the agent (e.g. “use a different approach”). If you edit the JSON, leave this empty."></textarea>
+      <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+        <button class="approve" id="apApprove">Approve</button>
+        <button class="deny" id="apDeny">Deny</button>
+        <button class="approve" id="apSend">Send reply</button>
+        <button id="apCancel">Cancel task</button>
+      </div>
+    </div>
+
+      <div id="loadEarlier" class="card hidden" style="text-align:center; cursor:pointer; margin-top:14px; color:var(--accent2)" title="Fetch the previous page of this session's events">↑ Load earlier events</div>
+
+    <div id="feed" class="card hidden"></div>
+
+      <div class="card" id="downloadsCard">
+        <div class="card-toolbar">
+          <h2 style="flex:1; margin:0">Downloads</h2>
+          <button id="dlRefresh" title="Rescan the agent's Downloads folder">↻</button>
+        </div>
+        <p class="hint" id="downloadsEmpty">Nothing yet — files the agent writes (spreadsheets, exports) appear here.</p>
+        <div id="downloadsList" class="hidden"></div>
+      </div>
+    </div>
+
+    <div class="view hidden" id="view-queue">
+      <div class="card" id="queueCard">
+        <div class="card-toolbar">
+          <h2 style="flex:1; margin:0">Queue</h2>
+          <span id="queuePausedTag" class="pill warn hidden" title="The worker is paused: queued items wait; running items finish.">paused</span>
+          <button class="ghost" id="queuePause" title="Pause the worker: queued items wait, running items finish">Pause</button>
+          <button class="ghost" id="queueRetry" title="Re-queue every failed item">Retry failed</button>
+          <button class="ghost" id="queueBatch" title="Paste one task per line and queue them all">Batch paste</button>
+          <button class="ghost" id="queueClear" title="Remove all queued (not yet started) tasks">Clear queued</button>
+          <button class="ghost" id="queuePrune" title="Remove all finished (done/failed/cancelled) items - the newest few are kept; History keeps the full record">Clear finished/failed</button>
+        </div>
+        <div id="batchForm" class="hidden" style="margin:10px 0">
+          <textarea id="batchText" rows="6" style="width:100%" placeholder="One task per line… each line becomes a queued task"></textarea>
+          <div class="card-toolbar" style="margin-top:6px">
+            <button class="primary" id="batchSubmit" type="button">Queue all</button>
+            <button class="ghost" id="batchCancel" type="button">Cancel</button>
+            <span class="hint" id="batchHint" style="color:var(--dim); font-size:11px"></span>
+          </div>
+        </div>
+        <div id="queueList"></div>
+      </div>
+
+      <div class="card" id="schedulesCard">
+        <div class="card-toolbar">
+          <h2 style="flex:1; margin:0">Scheduled tasks</h2>
+          <button class="ghost" id="schedNew" title="Create a schedule: the task runs on a cadence through the normal approval gate">New schedule</button>
+        </div>
+        <p class="hint" id="schedulesEmpty">Nothing scheduled — set a task to run hourly, daily, or weekly. It waits in the queue like any other task, approvals included.</p>
+        <div id="schedulesList"></div>
+        <div id="schedForm" class="hidden" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--line)">
+          <textarea id="schedTask" rows="2" style="width:100%" placeholder="Task to run on a schedule…"></textarea>
+          <div style="display:flex; gap:8px; margin-top:6px; align-items:center; flex-wrap:wrap">
+            <select id="schedCadence" title="How often the task runs">
+              <option value="hourly">Every hour</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+            </select>
+            <input id="schedTime" type="time" class="hidden" title="Time of day the task runs">
+            <select id="schedWeekday" class="hidden" title="Day of week">
+              <option value="mon">Monday</option>
+              <option value="tue">Tuesday</option>
+              <option value="wed">Wednesday</option>
+              <option value="thu">Thursday</option>
+              <option value="fri">Friday</option>
+              <option value="sat">Saturday</option>
+              <option value="sun">Sunday</option>
+            </select>
+            <button class="primary" id="schedCreate" type="button">Create</button>
+            <button class="ghost" id="schedCancel" type="button">Cancel</button>
+            <span class="hint" id="schedHint" style="color:var(--dim); font-size:11px"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="view hidden" id="view-history">
+      <div class="card">
+      <h2>History</h2>
+      <div class="hist-toolbar">
+        <input type="text" id="histSearch" placeholder="Search tasks, results, sites…">
+        <div class="hist-row2">
+          <input type="text" id="histSite" placeholder="site…" style="flex:1">
+          <input type="date" id="histFrom" title="From date" style="flex:1">
+          <input type="date" id="histTo" title="To date" style="flex:1">
+        </div>
+        <div id="histChips">
+          <button data-status="all" class="on">All</button>
+          <button data-status="done">Done</button>
+          <button data-status="error">Error</button>
+          <button data-status="stopped">Stopped</button>
+          <button data-status="running,waiting">Active</button>
+        </div>
+        <div class="hist-export">
+          <span id="histCount" class="meta-info"></span>
+          <span style="flex:1"></span>
+          <button id="histExport" title="Download the filtered history as CSV">CSV</button>
+          <button id="histExportJson" title="Download the filtered history as JSON">JSON</button>
+        </div>
+      </div>
+      <details class="card" id="statsBox" open>
+        <summary>Success by site</summary>
+        <div id="statsBody"><div class="empty">Loading…</div></div>
+      </details>
+      <div id="historyList"><div class="empty">No sessions yet</div></div>
+      <details id="poolEventsBox">
+        <summary>Pool activity</summary>
+        <div id="poolEvents"><div class="empty">No pool events yet</div></div>
+      </details>
+    
+      </div>
+    </div>
+
+    <div class="view hidden" id="view-audit">
+      <div class="card">
+      <h2>Audit log</h2>
+      <div class="hist-toolbar">
+        <input type="text" id="auditSearch" placeholder="Search decisions, actions, urls…">
+        <div class="hist-row2">
+          <select id="auditKinds" style="flex:1; background:var(--inset); border:1px solid var(--line); color:var(--text); padding:4px 8px; border-radius:6px; font-size:12px">
+            <option value="">All decisions</option>
+            <option value="approve">Approvals</option>
+            <option value="deny">Denials</option>
+            <option value="cancel">Cancels</option>
+            <option value="reply">Question replies</option>
+            <option value="pending">Pending</option>
+          </select>
+          <div class="audit-export">
+            <span id="auditCount" class="meta-info"></span>
+            <button id="auditExport" title="Download the audit trail as CSV">CSV</button>
+          </div>
+        </div>
+      </div>
+      <div id="auditList"><div class="empty">No approvals, denials or questions recorded yet.</div></div>
+    
+      </div>
+    </div>
+
+    <div class="view hidden" id="view-settings">
+      <div class="card" id="modelMgr">
+        <h2>Model (Ollama)</h2>
+        <p id="mmStatus" class="mm-status">Checking Ollama…</p>
+        <div id="mmVisionHint" class="mm-vision-hint hidden"></div>
+        <div id="mmList" class="mm-list"></div>
+        <div class="mm-pullrow">
+          <input id="mmPullInput" type="text" placeholder="Pull a model, e.g. qwen2.5:7b or llama3.2:3b" />
+          <button id="mmPullBtn" class="ghost" type="button">Pull</button>
+        </div>
+        <div id="mmProgress" class="mm-progress hidden">
+          <div class="mm-bar"><div id="mmBarFill"></div></div>
+          <span id="mmProgressText"></span>
+        </div>
+      </div>
+      <div class="card" id="profileMgr">
+        <h2>Persistent profile</h2>
+        <p class="mm-status">
+          A <b>persistent profile</b> is a folder on disk where the shared
+          browser keeps its logins, cookies, and settings between tasks — like a
+          normal browser profile. Without one, every task starts from a fresh,
+          signed-out browser. It stays on your machine, never synced anywhere.
+        </p>
+        <p id="pfStatus" class="mm-status">Loading…</p>
+        <div class="mm-pullrow">
+          <input id="pfPathInput" type="text"
+                 placeholder="Folder for the profile, e.g. C:\Users\you\lazypcuser-profile" />
+          <button id="pfCreateBtn" class="ghost" type="button">Enable</button>
+        </div>
+        <div class="mm-pullrow">
+          <button id="pfOpenBtn" class="ghost" type="button" title="Open the profile folder in Explorer (stops the shared browser first if it's up)">Open folder</button>
+          <button id="pfStopBtn" class="ghost" type="button" title="Close the shared browser window so the folder is free">Stop browser</button>
+          <button id="pfWipeBtn" class="ghost" type="button" title="Delete the profile folder — every login and cookie in it — and stop using a persistent profile">Delete profile data…</button>
+        </div>
+        <p id="pfNote" class="mm-status" style="min-height:1em"></p>
+      </div>
+      <div class="card" id="restartBanner" style="display:none">
+        <span><b>Restart required</b> — the running app still uses the old
+        settings. Restart via <code>start.bat</code> or the tray to apply.</span>
+        <button class="ghost" id="envDismissRestart">Dismiss</button>
+      </div>
+      <div class="card">
+        <h2>Settings</h2>
+        <p style="color:var(--dim); font-size:var(--text-sm)">
+          Effective configuration is shown in the tables below. Changes edit the
+          project's <code>.env</code> file (a timestamped backup is saved first)
+          and take effect after a restart — the running app is never reconfigured
+          mid-run. Read-only keys that this form can't edit (e.g. extra
+          <code>.env</code> entries) are listed at the bottom.
+        </p>
+        <div style="display:flex; gap:var(--space-4); flex-wrap:wrap; margin:var(--space-2) 0 var(--space-3)">
+          <div style="flex:1; min-width:260px">
+            <h3 style="margin:0 0 var(--space-2); font-size:var(--text-md)">Effective (running)</h3>
+            <table class="params-table" id="settingsTable"><tbody></tbody></table>
+          </div>
+          <div style="flex:1; min-width:260px">
+            <h3 style="margin:0 0 var(--space-2); font-size:var(--text-md)">Pending restart diffs</h3>
+            <table class="params-table" id="diffTable"><tbody></tbody></table>
+            <div id="diffEmpty" class="empty" style="padding:var(--space-2)">Running config matches .env — nothing pending.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Edit .env</h2>
+        <form id="envForm"></form>
+        <div id="envSaveBar">
+          <button class="primary" id="envSave" type="button">Save to .env</button>
+          <span id="envSaveStatus"></span>
+        </div>
+        <details id="envRaw" style="margin-top:var(--space-3)">
+          <summary>Unknown keys in .env (shown, never removed)</summary>
+          <div id="envUnknown" class="empty" style="padding:var(--space-2)">None — every key in .env is editable here.</div>
+        </details>
+      </div>
+      <div class="card" id="instructionsCard">
+        <h2>Standing instructions</h2>
+        <p style="color:var(--dim); font-size:var(--text-sm)">
+          Written once, applied to <em>every</em> task — like Cowork's global
+          instructions. Use them for preferences and context: tone, favorite
+          sites, where to save files, how to format results. They can steer the
+          agent but never weaken the approval gate: safety rules always win.
+        </p>
+        <textarea id="standingText" rows="6" style="width:100%" placeholder="e.g. Save downloads to Desktop\\downloads. Prefer smartschool sites already open. Summaries in plain English, max 5 bullets."></textarea>
+        <div style="display:flex; gap:8px; margin-top:8px; align-items:center">
+          <button class="primary" id="standingSave" type="button">Save instructions</button>
+          <button class="ghost" id="standingClear" type="button">Clear</button>
+          <span id="standingStatus" style="color:var(--dim); font-size:12px"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="view hidden" id="view-help">
+      <div class="card">
+        <h2>Help</h2>
+        <h3 style="font-size:var(--text-md); margin:12px 0 6px">Keyboard shortcuts</h3>
+        <table class="params-table">
+          <tr><td class="k">Ctrl/Cmd+K</td><td>Command palette (new task, navigate, theme, retry failed, raw log)</td></tr>
+          <tr><td class="k">/</td><td>Focus the task input</td></tr>
+          <tr><td class="k">R</td><td>Focus the reply box on a question card</td></tr>
+          <tr><td class="k">A</td><td>Approve the shown action</td></tr>
+          <tr><td class="k">D</td><td>Deny the shown action</td></tr>
+          <tr><td class="k">Esc</td><td>Close dialogs (replay)</td></tr>
+          <tr><td class="k">S</td><td>Save pending .env changes (Settings view only)</td></tr>
+          <tr><td class="k">dbl-click</td><td>Edit a queued task in place (Enter saves, Esc cancels)</td></tr>
+        </table>
+        <h3 style="font-size:var(--text-md); margin:16px 0 6px">Safety model</h3>
+        <div style="color:var(--dim); font-size:var(--text-sm)">
+<div style="color:var(--dim); font-size:12px">
+        Every click, form fill, and submit pauses for your approval. Passwords, card
+        numbers and verification codes always require a check. When a CAPTCHA or 2FA
+        appears, the agent asks you to handle it manually — it never attempts to bypass
+        bot protection.
+      </div>
+      <div id="desktopNote" class="profile-note hidden" style="font-size:12px; margin-top:10px">
+        <strong>Desktop control is ON</strong> — desktop actions drive your real
+        mouse, keyboard, and windows. Every one of them pauses for your approval
+        (closing windows gets extra scrutiny). The agent can read the screen via
+        <code>desktop_screenshot</code> (OCR + coordinates; never gated, whole
+        desktop is captured). Nothing bypasses the gate, but if you approve an
+        action you didn't expect, stop and check what the agent is doing. The
+        mouse-corner failsafe is always armed.
+      </div>
+      <div id="profileNote" class="profile-note hidden" style="font-size:12px; margin-top:10px">
+        <strong>Persistent profile is ON</strong> — logins and cookies survive between
+        sessions. This is convenient, but treat this browser like your own: anything
+        logged in can be acted on, and the profile folder holds sensitive data. Never
+        point it at a machine-shared folder; delete the folder (or unset
+        <code>BROWSER_PROFILE_DIR</code>) to wipe it. Don't leave the agent alone on
+        logged-in accounts you care about.
+      </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="palette" class="hidden" role="dialog" aria-modal="true" aria-label="Command palette">
+  <div class="palette-card">
+    <input id="paletteInput" placeholder="Type a command… (go to, new task, theme, retry)" autocomplete="off">
+    <div id="paletteList"></div>
+    <div class="kbd-hint"><span>↑↓ navigate</span><span>↵ run</span><span>esc close</span></div>
+  </div>
+</div><div id="replayModal" class="modal hidden">
+  <div class="replay-card" id="replayCard">
+    <div class="replay-head">
+      <h3 id="replayTitle">Session replay</h3>
+      <button id="replayClose" aria-label="Close replay" style="background:none; border:1px solid var(--line); color:var(--dim); border-radius:6px; cursor:pointer; padding:2px 8px">✕</button>
+    </div>
+    <div id="replayBody" class="replay-body"><div class="empty">Pick a session and press Replay.</div></div>
+    <div id="replayControls" class="replay-controls">
+      <button id="replayPrev" title="Previous step (left arrow)">←</button>
+      <input id="replaySlider" type="range" min="0" max="0" value="0"
+             aria-label="Timeline position" />
+      <button id="replayNext" title="Next step (right arrow)">→</button>
+      <span id="replayCount" class="replay-count">0 / 0</span>
+      <label class="replay-gates-only" title="Show only the approval gates and questions">
+        <input id="replayGatesOnly" type="checkbox" /> gates only
+      </label>
+      <button id="replayRaw" title="Raw events around this step">raw ⌄</button>
+    </div>
+    <div id="replayRawBox" class="replay-raw hidden"></div>
+  </div>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
+<div id="quickSettings" class="qs-pop hidden" role="dialog" aria-label="Quick settings">
+  <h3>Quick settings</h3>
+  <div class="qs-row">
+    <label class="env-switch"><input type="checkbox" id="qsValidation"> Result validation</label>
+    <span class="qs-help">A second LLM checks the agent's “done” claim before the card reaches you.</span>
+  </div>
+  <div class="qs-row">
+    <label class="env-switch"><input type="checkbox" id="qsVision"> Page vision</label>
+    <span class="qs-help">Send screenshots to the agent model (needs a vision-capable model). Applies to the next task.</span>
+  </div>
+  <div class="qs-row">
+    <label class="env-switch"><input type="checkbox" id="qsDesktop"> Desktop control</label>
+    <span class="qs-help">Let the agent drive mouse/keyboard/windows — every action still pauses for approval.</span>
+  </div>
+  <div class="qs-row qs-steps">
+    <label for="qsMaxSteps">Steps per task</label>
+    <input id="qsMaxSteps" type="number" min="1" max="500" step="1" aria-label="Max agent steps per task">
+    <button id="qsStepsApply" class="ghost" type="button">Apply</button>
+    <span class="qs-help">Hard cap on agent steps. Applies to the next task.</span>
+  </div>
+  <div id="qsStatus" class="qs-status"></div>
+</div>
+
+
+<!-- app.js is served as a concatenation of static/js/*.js
+     (see lazypcuser/main.py _serve_app_js) in sorted order -->
+<script src="/static/app.js"></script>
+
+</body>
+</html>

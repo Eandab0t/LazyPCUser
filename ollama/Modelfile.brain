@@ -1,0 +1,7 @@
+# LazyPCUser brain: gpt-oss:20b with a larger context window.
+# browser-use sends full page-DOM prompts, which easily exceed the default
+# context; 32k fits comfortably in a 24 GB GPU alongside the 13 GB weights.
+#
+# Create/update with:  ollama create lazypc-brain -f ollama/Modelfile.brain
+FROM gpt-oss:20b
+PARAMETER num_ctx 32768

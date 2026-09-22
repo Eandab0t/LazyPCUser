@@ -1,0 +1,4626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LazyPCUser — supervised browser agent</title>
+<style>
+  .audit-row {
+    display: flex; gap: 8px; align-items: flex-start; padding: 6px 4px;
+    border-bottom: 1px solid var(--line-soft); cursor: pointer;
+  }
+  .audit-row:hover { background: var(--panel2); }
+  .audit-kind {
+    font-size: 10px; font-weight: 600; padding: 1px 7px; border-radius: 99px;
+    border: 1px solid var(--line); text-transform: uppercase; flex: none;
+    margin-top: 1px;
+  }
+  .kind-approve { color: var(--green); border-color: var(--green); }
+  .kind-deny { color: var(--red); border-color: var(--red); }
+  .kind-cancel { color: var(--amber); border-color: var(--amber); }
+  .kind-reply, .kind-comment { color: var(--accent2); border-color: var(--accent2); }
+  .kind-pending { color: var(--amber); border-color: var(--amber); }
+  .kind-auto { color: var(--dim); border-style: dashed; }
+  .kind-other { color: var(--dim); }
+  .audit-main { min-width: 0; }
+  .audit-what { display: block; font-weight: 600; font-size: 12.5px; }
+  .audit-sub { display: block; color: var(--dim); font-size: 11px; }
+
+  .hist-toolbar { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+  .hist-toolbar input[type="text"], .hist-toolbar input[type="date"] {
+    background: var(--inset); border: 1px solid var(--line); color: var(--text);
+    padding: 4px 8px; border-radius: 6px; font-size: 12px; width: 100%;
+  }
+  .hist-row2 { display: flex; gap: 6px; }
+  #histChips { display: flex; flex-wrap: wrap; gap: 4px; }
+  #histChips button {
+    background: var(--inset); border: 1px solid var(--line); color: var(--dim);
+    font-size: 11px; padding: 2px 8px; border-radius: 99px; cursor: pointer;
+  }
+  #histChips button.on { color: var(--accent); border-color: var(--accent); }
+  .meta-info { color: var(--dim); font-size: 11px; }
+  #histChips button[data-status="error"].on { color: var(--red); border-color: var(--red); }
+  .hist-export { display: flex; gap: 6px; }
+  .hist-export button, .audit-export button {
+    background: none; border: 1px solid var(--line); color: var(--dim);
+    font-size: 11px; padding: 2px 8px; border-radius: 6px; cursor: pointer;
+  }
+  .hist-export button:hover, .audit-export button:hover { color: var(--text); border-color: var(--dim); }
+
+  .hist-actions { display: none; gap: 4px; flex-wrap: wrap; }
+  .session-link:hover .hist-actions, .session-link:focus-within .hist-actions { display: flex; }
+  .hist-actions button {
+    background: var(--inset); border: 1px solid var(--line); color: var(--dim);
+    font-size: 10.5px; padding: 1px 7px; border-radius: 6px; cursor: pointer;
+  }
+  .hist-actions button:hover { color: var(--accent); border-color: var(--accent); }
+
+  .modal.hidden { display: none; }
+  #replayModal {
+    position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 100;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .replay-card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    width: min(720px, 100%); max-height: 85vh; display: flex; flex-direction: column;
+    box-shadow: 0 12px 40px rgba(0,0,0,.35);
+  }
+  .replay-head {
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .replay-head h3 { margin: 0; font-size: 14px; flex: 1; min-width: 0; }
+  .replay-body { overflow-y: auto; padding: 8px 14px; }
+  .replay-step {
+    display: flex; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line-soft);
+    font-size: 12.5px; align-items: baseline;
+  }
+  .replay-ts { color: var(--dim); font-size: 10.5px; flex: none; width: 70px; }
+  .replay-main { font-weight: 600; flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .replay-sub { color: var(--dim); font-size: 11.5px; min-width: 0; overflow-wrap: anywhere; }
+  .replay-gate { background: var(--warn-bg); border-radius: 6px; padding: 4px 6px; }
+  .replay-question { background: var(--tint-ok); border-radius: 6px; padding: 4px 6px; }
+  .replay-denied, .replay-action_error { background: var(--tint-danger); border-radius: 6px; padding: 4px 6px; }
+  .replay-decision { text-transform: uppercase; font-size: 10.5px; }
+  .replay-result { padding: 8px 0 4px; font-weight: 600; color: var(--green); }
+  .replay-error { color: var(--red); }
+  /* scrubber controls (step through the condensed timeline) */
+  .replay-controls {
+    display: flex; align-items: center; gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+    border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft);
+    font-size: var(--text-sm); color: var(--dim); user-select: none;
+  }
+  .replay-controls button {
+    background: var(--inset); border: 1px solid var(--line); color: var(--text);
+    border-radius: var(--radius-sm); padding: 2px 9px; cursor: pointer; font-size: var(--text-sm);
+  }
+  .replay-controls button:hover:not(:disabled) { border-color: var(--accent2); color: var(--accent2); }
+  .replay-controls button:disabled { opacity: .4; cursor: default; }
+  .replay-controls input[type="range"] {
+    flex: 1; accent-color: var(--accent2); min-width: 60px;
+  }
+  .replay-controls .replay-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .replay-controls .replay-gates-only { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+  .replay-controls .replay-gates-only input { accent-color: var(--accent); }
+  #replayCard.focus-mode .replay-step { display: none; }
+  #replayCard.focus-mode .replay-step.current { display: flex; }
+  #replayCard.focus-mode .replay-result { display: none; }
+  #replayCard.focus-mode.show-result .replay-result { display: block; }
+  .replay-step.current {
+    display: flex; border: 1px solid var(--accent2); border-radius: var(--radius-sm);
+    padding: var(--space-2); margin: var(--space-1) 0; background: var(--panel2);
+  }
+  #replayBody.jumpable .replay-step { cursor: pointer; }
+  #replayBody.jumpable .replay-step:hover { border-color: var(--line); }
+  .replay-raw {
+    padding: var(--space-2) var(--space-4); max-height: 220px; overflow-y: auto;
+    background: var(--inset); border-top: 1px solid var(--line-soft);
+    font-size: var(--text-xs);
+  }
+  .replay-raw-row { display: flex; gap: var(--space-2); padding: 2px 0; align-items: baseline; }
+  .replay-raw-seq { color: var(--accent2); flex: none; min-width: 30px; font-variant-numeric: tabular-nums; }
+  .replay-raw pre {
+    margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0;
+    font-family: ui-monospace, monospace; color: var(--dim);
+  }
+
+  :root {
+    color-scheme: dark;
+    /* Design-token scales (Phase 3): spacing, radii, shadows, type sizes.
+       All component styles below reference these; themes only remap colors. */
+    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+    --space-5: 24px; --space-6: 32px; --space-7: 48px; --space-8: 64px;
+    --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px;
+    --shadow-1: 0 1px 3px rgba(0,0,0,.25);
+    --shadow-2: 0 4px 14px rgba(0,0,0,.30);
+    --shadow-3: 0 12px 40px rgba(0,0,0,.40);
+    --text-xs: 11px; --text-sm: 12.5px; --text-md: 14px;
+    --text-lg: 16px; --text-xl: 19px; --text-2xl: 24px;
+    --bg: #0e1116; --panel: #151a23; --panel2: #1b2230; --line: #263042;
+    --line-soft: #1a212d; --inset: #0b0e13;
+    --text: #dbe4f0; --dim: #8494ab; --accent: #6ee7b7; --accent2: #38bdf8;
+    --amber: #fbbf24; --red: #f87171; --green: #4ade80;
+    --tint-ok: #17322b; --tint-danger: #331b1b;
+    --risk-high-bg: #3d1d1d; --risk-med-bg: #3b2e12; --risk-low-bg: #12301c;
+    --ok-bg: #10241a; --ok-line: #1d3a29;
+    --warn-bg: #241c0c; --warn-line: #3b2e12;
+    --mine-line: #2a3f5c;
+  }
+  /* Light theme: every token above is remapped; absence of [data-theme]
+     means dark (the original design), so the boot script only sets "light". */
+  html[data-theme="light"] {
+    color-scheme: light;
+    --shadow-1: 0 1px 3px rgba(0,0,0,.08);
+    --shadow-2: 0 4px 14px rgba(0,0,0,.10);
+    --shadow-3: 0 12px 40px rgba(0,0,0,.16);
+    --bg: #f4f6fa; --panel: #ffffff; --panel2: #eef1f6; --line: #d7dde8;
+    --line-soft: #e3e8f0; --inset: #f8fafc;
+    --text: #1c2536; --dim: #5b6b83; --accent: #0e9f6e; --accent2: #0284c7;
+    --amber: #b45309; --red: #dc2626; --green: #16a34a;
+    --tint-ok: #d9f2e5; --tint-danger: #fde8e8;
+    --risk-high-bg: #fde4e4; --risk-med-bg: #fdf0d5; --risk-low-bg: #dcf5e5;
+    --ok-bg: #e2f6ea; --ok-line: #b5e2c8;
+    --warn-bg: #fdf3dd; --warn-line: #eedeb0;
+    --mine-line: #c3d4ec;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--panel);
+    flex-wrap: wrap; row-gap: 6px;
+  }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .3px; white-space: nowrap; }
+  header .model {
+    color: var(--dim); font-size: 12px; min-width: 0; max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  header > a { white-space: nowrap; flex-shrink: 0; }
+  @media (max-width: 720px) {
+    /* Phone width: the model line drops to its own row and the external
+       credit hides - both otherwise force a horizontal scrollbar. */
+    header { row-gap: 8px; }
+    header .model { order: 10; flex-basis: calc(100% - 24px); }
+    header > a { display: none; }
+  }
+  .pill {
+    font-size: 11px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line);
+  }
+  .pill.ok { color: var(--green); border-color: var(--green); }
+  .pill.bad { color: var(--red); border-color: var(--red); }
+  .pill.warn { color: var(--amber); border-color: var(--amber); }
+  .persist-tag { color: var(--amber); }
+  .pool-tag { color: var(--accent2); }
+  .pool-tag.warn { color: var(--amber); }
+
+  /* Pool activity feed (debuggability of window recoveries). */
+  #poolEventsBox { margin-top: 10px; }
+  #poolEventsBox summary { cursor: pointer; color: var(--dim); user-select: none; }
+  #poolEventsBox .pool-ev {
+    font-size: 12px; color: var(--dim); padding: 2px 0;
+    border-bottom: 1px dashed var(--line);
+  }
+  #poolEventsBox .pool-ev b { color: var(--text); font-weight: 600; }
+  #poolEventsBox .pool-ev.warn b { color: var(--amber); }
+  .ev.poolwarn .body { color: var(--amber); }
+  .profile-note { color: var(--amber); border: 1px solid var(--amber); border-radius: 8px; padding: 8px 10px; }
+  .profile-note code { color: var(--text); font-size: 11px; }
+  .spacer { flex: 1; }
+  a { color: var(--accent2); text-decoration: none; }
+
+  main { display: grid; grid-template-columns: 1fr 300px; gap: 14px; padding: 14px 18px; max-width: 1180px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+  /* Card toolbar rows (Queue, Live status, Downloads, Schedules): wrap
+     instead of crushing when tight. When everything fits, desktop layout is
+     unchanged; nowrap keeps button labels intact while the row reflows. */
+  .card-toolbar { flex-wrap: wrap; row-gap: 6px; }
+  .card-toolbar button { white-space: nowrap; }
+
+  /* Phone width: keep long words/URLs inside cards. The task grid column is
+     1fr with no other width constraint, so its auto minimum must be clamped
+     here - otherwise the widest child (the non-wrapping task form, ~370px)
+     stretches EVERY card in the view past the viewport. */
+  .view { min-width: 0; }
+  .view, .card, .hist-toolbar, #queueList, #historyList, #auditList,
+  #schedulesList, #downloadsList, #envForm, #envForm details > div {
+    min-width: 0;
+  }
+  .view *, .card * { min-width: 0; }
+  .view p, .view li, .card p, .card li, .plain-line, .reasons,
+  #statusLine, .hint, .mm-status, .meta-info, .env-help, .env-def {
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 720px) {
+    /* Toolbar rows already wrap (base styles above); the hint drops to its
+       own full-width line so it reads as a caption under the buttons. */
+    .card-toolbar .hint { flex-basis: 100%; }
+    #taskForm { flex-wrap: wrap; }
+    #taskInput { flex: 1 1 160px; }
+    #taskForm button { flex: 0 0 auto; }
+    #saveForm { flex-wrap: wrap; }
+    #saveForm input { flex: 1 1 140px; max-width: none; }
+    #apTable, .params-table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    #apTable tbody, .params-table tbody { display: table; width: 100%; }
+    #replayControls { flex-wrap: wrap; row-gap: 6px; }
+    #replayControls input[type="range"] { flex: 1 1 120px; }
+    #replayControls .replay-gates-only { flex: 0 0 auto; }
+    #palette .kbd-hint { flex-wrap: wrap; row-gap: 2px; }
+    #mmProgressText { max-width: 100%; }
+    .replay-sub { white-space: normal; }
+    .replay-main { max-width: 60%; }
+  }
+  @media (max-width: 480px) {
+    /* Very narrow: the scrubber row stacks; the queue grid's delete column
+       keeps a real minimum so the ✕ button never gets crushed to a sliver. */
+    #replayControls .replay-count { order: 5; flex-basis: 100%; }
+    #replayControls .replay-gates-only { order: 4; }
+    #replayControls #replayRaw { order: 3; }
+    #replayControls input[type="range"] { order: 2; }
+    #replayControls #replayNext { order: 1; }
+    #replayControls #replayPrev { order: 0; }
+    #queueList .session-link { grid-template-columns: auto minmax(0, 1fr) auto; }
+    #replayModal { padding: 8px; }
+    #palette { padding: 6vh var(--space-3) 0; }
+  }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+
+  #taskForm { display: flex; gap: 8px; }
+  #taskInput {
+    flex: 1; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 12px; font: inherit;
+  }
+  #taskInput:focus { outline: 1px solid var(--accent2); }
+  button {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent2); }
+  button.primary { background: var(--tint-ok); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  button.approve { background: var(--tint-ok); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  button.deny { background: var(--tint-danger); border-color: var(--red); color: var(--red); }
+  button.ghost { border-color: transparent; color: var(--dim); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  #stopBtn { display: none; }
+  #stopBtn.visible { display: inline-block; }
+
+  #approvalCard { border-color: var(--amber); margin-top: 14px; }
+  #approvalCard .risk {
+    display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 1px;
+    padding: 1px 8px; border-radius: 4px; text-transform: uppercase;
+  }
+  .risk.high { background: var(--risk-high-bg); color: var(--red); }
+  .risk.medium { background: var(--risk-med-bg); color: var(--amber); }
+  .risk.low { background: var(--risk-low-bg); color: var(--green); }
+  #approvalCard h3 { margin: 0 0 6px; font-size: 15px; }
+  #approvalCard .action-name { color: var(--accent2); font-family: ui-monospace, Consolas, monospace; }
+  #approvalCard .reasons { color: var(--dim); font-size: 12px; margin: 6px 0 10px; }
+  #approvalCard .params-box {
+    max-height: 260px; overflow: auto; background: var(--inset); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px; font: 12px ui-monospace, Consolas, monospace; white-space: pre-wrap;
+  }
+  #approvalCard textarea {
+    width: 100%; min-height: 52px; margin-top: 8px; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; resize: vertical;
+  }
+  .hidden { display: none !important; }
+
+  #feed { margin-top: 14px; max-height: 52vh; overflow: auto; }
+  .ev { display: flex; gap: 10px; padding: 5px 2px; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+  .ev .t { color: var(--dim); font-family: ui-monospace, Consolas, monospace; font-size: 11px; white-space: nowrap; padding-top: 2px; }
+  .ev .body { flex: 1; min-width: 0; }
+  .ev code { color: var(--accent2); font-family: ui-monospace, Consolas, monospace; }
+  .ev .risk-tag { font-size: 10px; font-weight: 700; padding: 0 6px; border-radius: 4px; text-transform: uppercase; }
+  .ev.denied .body { color: var(--red); }
+  .ev.done .body { color: var(--accent); font-weight: 600; }
+  .ev.error .body { color: var(--red); }
+  .ev.question .body { color: var(--amber); }
+  .empty { color: var(--dim); text-align: center; padding: 26px 0; }
+
+  #statusLine { font-size: 12px; color: var(--dim); margin: 10px 2px 0; }
+  .session-link { display: block; padding: 7px 8px; border-radius: 7px; cursor: pointer; border: 1px solid transparent; }
+  .session-link:hover { border-color: var(--line); background: var(--panel2); }
+  .session-link .task { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  #queueList .session-link .task { grid-column: 2; }
+  .session-link .meta { font-size: 11px; color: var(--dim); }
+  .status-running { color: var(--accent2); } .status-waiting { color: var(--amber); }
+  .status-done { color: var(--green); } .status-error, .status-cancelled, .status-stopped, .status-failed { color: var(--red); }
+  .status-queued { color: var(--dim); }
+  .q-remove { padding: 0 8px; color: var(--dim); flex: none; }
+  /* Queue rows (grid from 16-queue.js): grip + task + actions button; the
+     task column needs minmax(0, 1fr) so long task text ellipsizes instead of
+     stretching the row wide, and the button column stays content-sized. */
+  #queueList .session-link { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; }
+  #queueList .session-link .q-actions { display: flex; gap: 4px; }
+  #queueList .session-link .meta { grid-column: 2; }
+  .card h2 { font-size: 13px; margin: 0 0 8px; color: var(--dim); text-transform: uppercase; letter-spacing: 1px; }
+  .chip {
+    font-size: 12px; padding: 3px 11px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--panel2); color: var(--text);
+    cursor: pointer; text-align: left;
+  }
+  .chip:hover { border-color: var(--accent2); color: var(--accent2); }
+  .chip .cat { color: var(--accent); font-weight: 700; margin-right: 5px; }
+  .chip .cat::after { content: "·"; color: var(--dim); font-weight: 400; margin-left: 5px; }
+  #exampleRow { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; align-items: baseline; }
+  #exampleRow .hint { font-size: 11px; color: var(--dim); }
+  #customRow { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: baseline; }
+  .chip.mine { border-color: var(--mine-line); }
+  .chip.mine .x { margin-left: 7px; color: var(--dim); padding: 0 2px; font-size: 11px; }
+  .chip.mine .x:hover { color: var(--red); }
+  #saveChipBtn { font-size: 12px; padding: 3px 11px; border-radius: 999px; }
+  #saveForm { display: flex; gap: 6px; margin-top: 8px; }
+  #saveForm input { max-width: 220px; }
+  #coach { display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; margin-top: 9px; font-size: 12px; }
+  .coach-item { padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); }
+  .coach-item.ok { color: var(--green); border-color: var(--ok-line); background: var(--ok-bg); }
+  .coach-item.miss { color: var(--amber); border-color: var(--warn-line); background: var(--warn-bg); cursor: help; }
+  .coach-tip { color: var(--dim); font-size: 11px; }
+  .coach-tip.ok { color: var(--green); }
+
+  /* Theme toggle (header): glyph button; the label is set by app.js. */
+  #themeBtn { font-size: 15px; line-height: 1; padding: 5px 10px; }
+
+  /* ---------------- app shell (Phase 3): nav + routed views -------------- */
+  .shell { display: flex; min-height: calc(100vh - 53px); }
+  #nav {
+    width: 168px; flex: none; padding: var(--space-4) var(--space-3);
+    border-right: 1px solid var(--line); background: var(--panel);
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  #nav a {
+    display: block; padding: 7px var(--space-3); border-radius: var(--radius-sm);
+    color: var(--dim); text-decoration: none; font-size: var(--text-md);
+  }
+  #nav a:hover { color: var(--text); background: var(--panel2); }
+  #nav a.on { color: var(--accent); background: var(--ok-bg); font-weight: 600; }
+  #nav .nav-badge {
+    float: right; font-size: var(--text-xs); color: var(--amber);
+    border: 1px solid var(--amber); border-radius: 99px; padding: 0 6px;
+  }
+  main { flex: 1; min-width: 0; padding: var(--space-4); }
+  main.single { padding: 0; }
+  .view.hidden { display: none; }
+  @media (max-width: 760px) {
+    .shell { flex-direction: column; }
+    #nav {
+      width: 100%; flex-direction: row; flex-wrap: wrap;
+      border-right: none; border-bottom: 1px solid var(--line);
+    }
+    #nav a.on { background: transparent; }
+  }
+
+  /* ------------------------------- toasts -------------------------------- */
+  #toasts {
+    position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 200;
+    display: flex; flex-direction: column; gap: var(--space-2); max-width: 340px;
+  }
+  .toast {
+    background: var(--panel); border: 1px solid var(--line);
+    border-left: 3px solid var(--accent2); border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-2); padding: var(--space-2) var(--space-3);
+    font-size: var(--text-sm); cursor: pointer;
+  }
+  .toast.warn { border-left-color: var(--amber); }
+  .toast.bad { border-left-color: var(--red); }
+  .toast b { display: block; }
+  .toast .t-body { color: var(--dim); font-size: var(--text-xs); }
+
+  /* -------------------- approval card (plain-English redesign) ----------- */
+  .risk-header {
+    display: flex; align-items: center; gap: var(--space-2);
+    padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
+    margin-bottom: var(--space-2);
+  }
+  .risk-header.high { background: var(--risk-high-bg); }
+  .risk-header.medium { background: var(--risk-med-bg); }
+  .risk-header.low { background: var(--risk-low-bg); }
+  .risk-header .action-name { font-weight: 700; }
+  #approvalCard h3 { margin: 0 0 var(--space-1); }
+  .plain-line { font-size: var(--text-md); margin: var(--space-2) 0; }
+  .plain-line b { color: var(--accent2); }
+  .params-table {
+    width: 100%; border-collapse: collapse; font-size: var(--text-sm);
+    margin: var(--space-2) 0;
+  }
+  .params-table th {
+    text-align: left; color: var(--dim); font-weight: 600; font-size: var(--text-xs);
+    padding: 3px var(--space-2); border-bottom: 1px solid var(--line);
+  }
+  .params-table td {
+    padding: 3px var(--space-2); border-bottom: 1px solid var(--line-soft);
+    overflow-wrap: anywhere;
+  }
+  .params-table td.k { color: var(--dim); white-space: nowrap; width: 1%; }
+  #apWhy { color: var(--dim); font-size: var(--text-sm); margin: var(--space-1) 0 var(--space-2); }
+  #approvalCard details { margin: var(--space-2) 0; }
+  #approvalCard summary {
+    cursor: pointer; color: var(--dim); font-size: var(--text-sm);
+    user-select: none;
+  }
+  #approvalCard summary:hover { color: var(--text); }
+
+  /* ------------------------------- settings ------------------------------ */
+  .restart-banner {
+    display: none; align-items: center; gap: var(--space-3);
+    border: 1px solid var(--amber); background: var(--warn-bg);
+    border-radius: var(--radius-md); padding: var(--space-3) var(--space-4);
+    margin: 0 0 var(--space-4);
+  }
+  .restart-banner.show { display: flex; }
+  .restart-banner b { color: var(--amber); }
+  .restart-banner span { flex: 1; font-size: var(--text-sm); }
+  #envForm details { border: 1px solid var(--line-soft); border-radius: var(--radius-md);
+    margin: 0 0 var(--space-3); background: var(--panel2); }
+  #envForm summary {
+    cursor: pointer; user-select: none; padding: var(--space-3) var(--space-4);
+    font-weight: 600; font-size: var(--text-md);
+  }
+  #envForm summary:hover { color: var(--accent2); }
+  #envForm details > div { padding: 0 var(--space-4) var(--space-3); }
+  /* profile manager (Phase 5) */
+  #profileMgr .mm-pullrow { margin-top: var(--space-2); }
+  #profileMgr .mm-pullrow input { flex: 1; }
+  #pfWipeBtn:hover { color: var(--red); border-color: var(--red); }
+  #pfWipeBtn.arm {
+    color: var(--red); border-color: var(--red);
+    background: color-mix(in srgb, var(--red) 12%, transparent);
+  }
+  #pfWipeBtn.arm::after { content: " — click again to confirm"; font-weight: 600; }
+  .env-key { margin: 0 0 var(--space-3); }
+  .env-key .env-key-row { display: flex; align-items: center; gap: var(--space-2); }
+  .env-key label { font-family: ui-monospace, monospace; font-size: var(--text-sm); color: var(--dim); }
+  .env-key .env-def { font-size: var(--text-xs); color: var(--dim); }
+  .env-key input[type="text"] {
+    flex: 1; min-width: 0; background: var(--inset); color: var(--text);
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    padding: 5px var(--space-2); font-family: ui-monospace, monospace; font-size: var(--text-sm);
+  }
+  .env-key input[type="text"]:focus { outline: none; border-color: var(--accent2); }
+  .env-key .env-help { font-size: var(--text-xs); color: var(--dim); margin-top: 3px; }
+  .env-key .env-err { font-size: var(--text-xs); color: var(--red); margin-top: 3px; }
+  .env-switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: var(--text-sm); }
+  .env-switch input { width: 15px; height: 15px; accent-color: var(--accent); }
+  .env-key .risky-chip {
+    font-size: 10px; padding: 1px 6px; border-radius: 999px;
+    border: 1px solid var(--amber); color: var(--amber); white-space: nowrap;
+  }
+  #envSaveBar { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
+  #envSaveStatus { font-size: var(--text-xs); color: var(--dim); }
+  .env-switch-row { display: flex; align-items: center; gap: var(--space-2); }
+  /* model manager (Ollama) */
+  .mm-status { font-size: var(--text-sm); color: var(--dim); margin: 0 0 var(--space-2); }
+  .mm-status.ok { color: var(--green); }
+  .mm-status.bad { color: var(--red); }
+  .mm-list { display: flex; flex-direction: column; gap: 4px; margin: var(--space-2) 0; }
+  .mm-row { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+  .mm-row .mm-name { font-family: ui-monospace, monospace; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .mm-row .mm-active-chip {
+    font-size: 10px; color: var(--accent); border: 1px solid var(--accent);
+    border-radius: 999px; padding: 0 7px; white-space: nowrap;
+  }
+  .mm-row button { font-size: 11px; padding: 1px 9px; }
+  .mm-row .mm-vision-chip {
+    font-size: 10px; padding: 0 7px; border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--accent2) 55%, transparent);
+    color: var(--accent2); white-space: nowrap;
+  }
+  .mm-row .mm-vision-chip.on {
+    background: color-mix(in srgb, var(--accent2) 15%, transparent);
+  }
+  .mm-vision-hint { font-size: var(--text-sm); color: var(--dim); margin: 0 0 var(--space-2); }
+  .mm-vision-hint button { font-size: 11px; padding: 1px 9px; }
+  .mm-pullrow { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
+  .mm-pullrow input {
+    flex: 1; min-width: 0; background: var(--inset); color: var(--text);
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    padding: 5px var(--space-2); font-size: var(--text-sm);
+  }
+  .mm-progress { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+  .mm-bar {
+    flex: 1; height: 8px; background: var(--inset); border-radius: 999px;
+    overflow: hidden; border: 1px solid var(--line-soft);
+  }
+  #mmBarFill { height: 100%; width: 0%; background: var(--accent); transition: width .3s; }
+  #mmProgressText { font-size: var(--text-xs); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+
+  /* --------------------------- command palette --------------------------- */
+  #palette {
+    position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 300;
+    display: flex; align-items: flex-start; justify-content: center;
+    padding: 12vh var(--space-4) 0;
+  }
+  #palette.hidden { display: none; }
+  .palette-card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius-md); box-shadow: var(--shadow-3);
+    width: min(560px, 100%); overflow: hidden;
+    display: flex; flex-direction: column; max-height: 60vh;
+  }
+  #paletteInput {
+    background: var(--inset); border: none; outline: none;
+    color: var(--text); font-size: var(--text-lg);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--line);
+  }
+  #paletteList { overflow-y: auto; padding: var(--space-1); }
+  .pal-item {
+    display: flex; align-items: center; gap: var(--space-2);
+    padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
+    cursor: pointer; font-size: var(--text-md);
+  }
+  .pal-item .pal-hint { margin-left: auto; color: var(--dim); font-size: var(--text-xs); }
+  .pal-item .pal-glyph { width: 18px; text-align: center; flex: none; }
+  .pal-item.sel { background: var(--panel2); }
+  .pal-item.sel .pal-hint { color: var(--accent2); }
+  .pal-empty { padding: var(--space-3); color: var(--dim); font-size: var(--text-sm); }
+  #palette .kbd-hint {
+    padding: 5px var(--space-3); border-top: 1px solid var(--line);
+    color: var(--dim); font-size: var(--text-xs); display: flex; gap: var(--space-3);
+  }
+
+  /* ----------------------- queue power features (P6) --------------------- */
+  .q-grip {
+    cursor: grab; color: var(--dim); font-size: 10px; margin-right: 6px;
+    user-select: none; letter-spacing: -1px; flex: none;
+  }
+  .session-link.dragging { opacity: .4; }
+  .session-link.drop-target { box-shadow: inset 0 2px 0 var(--accent2); }
+  #queueList .q-retry {
+    background: var(--inset); border: 1px solid var(--line); color: var(--dim);
+    font-size: 10.5px; padding: 1px 7px; border-radius: 6px; cursor: pointer;
+  }
+  #queueList .q-retry:hover { color: var(--amber); border-color: var(--amber); }
+  /* inline edit of queued task text (double-click a queued row) */
+  #queueList .task.editable { cursor: text; }
+  #queueList .task .edit-hint {
+    display: inline-block; margin-left: 6px; color: var(--dim); opacity: 0;
+    font-size: 10px; transition: opacity .12s;
+  }
+  #queueList .session-link:hover .task .edit-hint { opacity: .75; }
+  #queueList .task .q-edit {
+    width: 100%; box-sizing: border-box; background: var(--inset);
+    color: var(--text); border: 1px solid var(--accent2); border-radius: 6px;
+    padding: 3px 6px; font: inherit; outline: none;
+  }
+
+  /* Downloads card: agent-written files with open/reveal actions */
+  #downloadsList { display: flex; flex-direction: column; gap: 6px; }
+  #downloadsList .dl-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel2);
+  }
+  #downloadsList .dl-name {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; font-weight: 600;
+  }
+  #downloadsList .dl-size { color: var(--dim); font-size: 12px; }
+  #downloadsList .dl-icon { flex: none; }
+  #downloadsList button { padding: 2px 10px; }
+  #downloadsList button:last-child { margin-left: auto; }
+  @media (prefers-reduced-motion: no-preference) {
+    #downloadsList .dl-row { transition: background 0.15s ease; }
+    #downloadsList .dl-row:hover { background: var(--inset); }
+  }
+
+  /* ---------------------------------------------------- success stats -- */
+  #statsBox { margin: 10px 0; }
+  #statsBox summary { cursor: pointer; font-weight: 600; }
+  .stats-head { margin: 8px 0; }
+  .stats-table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  .stats-table th, .stats-table td { text-align: left; padding: 3px 8px 3px 0; }
+  .stats-table th { color: var(--dim); font-weight: 500; border-bottom: 1px solid var(--line); }
+  .stats-table td.ok { color: var(--green); }
+  .stats-table td.warn { color: var(--amber); }
+  .stats-table td.danger { color: var(--red); }
+
+  /* --------------------------------------------- live-task progress bar */
+  /* Driven by the session feed's step events; cleared on run end. The
+     deterministic max (MAX_STEPS) makes 100% real, not decorative. */
+  .progress-wrap {
+    display: flex; align-items: center; gap: var(--space-3);
+    margin-top: var(--space-2);
+  }
+  .progress-track {
+    flex: 1; height: 6px; min-width: 120px; border-radius: 999px;
+    background: var(--inset); border: 1px solid var(--line); overflow: hidden;
+  }
+  .progress-bar {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: var(--accent); transition: width 0.3s ease;
+  }
+  .progress-text { font-size: var(--text-xs); color: var(--dim); white-space: nowrap; }
+
+  /* -------------------------------------------------- quick settings */
+  #quickSettingsBtn { cursor: pointer; }
+  .qs-pop {
+    position: fixed; top: 52px; right: 14px; z-index: 320;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius-md); box-shadow: var(--shadow-3);
+    padding: var(--space-3) var(--space-4); width: min(380px, calc(100vw - 28px));
+  }
+  .qs-pop h3 { margin: 0 0 var(--space-2); font-size: var(--text-md); }
+  .qs-row { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; flex-wrap: wrap; }
+  .qs-row .env-switch { flex: 0 0 auto; }
+  .qs-row label[for="qsMaxSteps"] { color: var(--text); }
+  .qs-help {
+    flex: 1 1 100%; font-size: var(--text-xs); color: var(--dim);
+    margin: 0;
+  }
+  .qs-steps input[type="number"] {
+    width: 80px; background: var(--inset); border: 1px solid var(--line);
+    color: var(--text); border-radius: 6px; padding: 3px 6px; font: inherit;
+  }
+  .qs-status { min-height: 1em; font-size: var(--text-xs); color: var(--dim); }
+  .qs-status.err { color: var(--red); }
+  @media (prefers-reduced-motion: no-preference) {
+    .qs-pop { animation: qs-in 0.14s ease; }
+  }
+  @keyframes qs-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>LazyPCUser</h1>
+  <span id="modelPill" class="pill">loading…</span>
+  <span id="profilePill" class="pill hidden"></span>
+  <span id="desktopPill" class="pill hidden"></span>
+  <span id="poolPill" class="pill hidden" title="Shared browser window health"></span>
+  <span id="gatePill" class="pill ok hidden" role="button" tabindex="0" aria-label="Toggle approval gate mode between supervised and auto"></span>
+  <button id="quickSettingsBtn" class="pill" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="quickSettings" title="Change common settings without editing .env">⚙ Quick settings</button>
+  <span class="model" id="modelLabel"></span>
+  <div class="spacer"></div>
+  <button id="paletteBtn" type="button" class="pill" title="Command palette (Ctrl/Cmd+K)" aria-label="Open the command palette" style="cursor:pointer">⌘K</button>
+  <button id="themeBtn" type="button" title="Toggle dark / light theme" aria-label="Toggle dark or light theme">☾</button>
+  <a href="https://github.com/browser-use/browser-use" target="_blank" rel="noreferrer">powered by browser-use</a>
+</header>
+
+<div class="shell">
+  <nav id="nav" aria-label="Main">
+    <a href="#/tasks" data-view="tasks" class="on">Tasks</a>
+    <a href="#/queue" data-view="queue">Queue<span id="navQueueBadge" class="nav-badge hidden"></span></a>
+    <a href="#/history" data-view="history">History</a>
+    <a href="#/audit" data-view="audit">Audit log</a>
+    <a href="#/settings" data-view="settings">Settings</a>
+    <a href="#/help" data-view="help">Help</a>
+  </nav>
+  <main>
+    <div class="view" id="view-tasks">
+      <div class="card">
+      <form id="taskForm">
+        <input id="taskInput" placeholder="Describe a task, e.g. “search eBay for a used ThinkPad T480 under $50 and list the best options”" autocomplete="off">
+        <button class="primary" id="startBtn" type="submit">Start</button>
+        <button id="queueBtn" type="button" title="Add to the queue instead of starting now - tasks run one at a time">+ Queue</button>
+      </form>
+      <div id="coach" class="hidden" aria-live="polite">
+        <span class="coach-item miss" id="coach_goal">○ goal</span>
+        <span class="coach-item miss" id="coach_output">○ output</span>
+        <span class="coach-item miss" id="coach_limits">○ limits</span>
+        <span class="coach-tip" id="coachTip"></span>
+      </div>
+      <div id="exampleRow">
+        <span class="hint">good task patterns — click to load one:</span>
+        <!-- chips injected by app.js -->
+      </div>
+      <div id="customRow" class="hidden">
+        <span class="hint">yours — click to load, ✕ deletes:</span>
+        <!-- custom chips injected by app.js -->
+      </div>
+      <div id="saveForm" class="hidden">
+        <input id="chipLabel" placeholder="chip label, e.g. “weekly forum post”" maxlength="40" autocomplete="off">
+        <button id="saveChipBtn" type="button" title="Save the task text above as a chip">Save chip</button>
+        <span class="hint" id="saveHint" style="font-size:11px; color:var(--dim)"></span>
+      </div>
+      <div class="card-toolbar">
+        <h2 style="flex:1; margin:0">Live status</h2>
+        <button class="deny" id="stopBtn" title="Stop this task immediately — works even if the card is stale or the feed dropped">⏹ Stop task</button>
+      </div>
+      <div id="statusLine"></div>
+      <div id="progressWrap" class="progress-wrap hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Task progress by agent steps">
+        <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+        <span id="progressText" class="progress-text"></span>
+      </div>
+    
+      </div>
+
+      <div id="approvalCard" class="card hidden">
+      <h3 id="apTitle">Waiting for you</h3>
+      <div id="apRiskHeader" class="risk-header medium">
+        <span id="apRisk" class="risk medium"></span> <span class="action-name" id="apAction"></span>
+      </div>
+      <p class="plain-line" id="apPlain"></p>
+      <table class="params-table" id="apTable"><tbody></tbody></table>
+      <div id="apWhy" class="hidden"></div>
+      <details id="apWhyBox" open>
+        <summary>Why this is gated</summary>
+        <div class="reasons" id="apReasons"></div>
+      </details>
+      <details id="apAdvanced">
+        <summary>Advanced — view / edit the raw JSON</summary>
+        <div class="params-box" id="apParams"></div>
+        <button class="ghost" id="apEdit" style="margin-top:6px">Edit JSON</button>
+      </details>
+      <!-- Question cards: the reply textarea is the answer (Send reply / R / Enter).
+           Action cards: note field + Approve/Deny. Buttons toggle per kind in
+           showApproval(). -->
+      <textarea id="apReply" class="hidden" placeholder="Type your answer for the agent…"></textarea>
+      <textarea id="apComment" placeholder="Optional note to the agent (e.g. “use a different approach”). If you edit the JSON, leave this empty."></textarea>
+      <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+        <button class="approve" id="apApprove">Approve</button>
+        <button class="deny" id="apDeny">Deny</button>
+        <button class="approve" id="apSend">Send reply</button>
+        <button id="apCancel">Cancel task</button>
+      </div>
+    </div>
+
+      <div id="loadEarlier" class="card hidden" style="text-align:center; cursor:pointer; margin-top:14px; color:var(--accent2)" title="Fetch the previous page of this session's events">↑ Load earlier events</div>
+
+    <div id="feed" class="card hidden"></div>
+
+      <div class="card" id="downloadsCard">
+        <div class="card-toolbar">
+          <h2 style="flex:1; margin:0">Downloads</h2>
+          <button id="dlRefresh" title="Rescan the agent's Downloads folder">↻</button>
+        </div>
+        <p class="hint" id="downloadsEmpty">Nothing yet — files the agent writes (spreadsheets, exports) appear here.</p>
+        <div id="downloadsList" class="hidden"></div>
+      </div>
+    </div>
+
+    <div class="view hidden" id="view-queue">
+      <div class="card" id="queueCard">
+        <div class="card-toolbar">
+          <h2 style="flex:1; margin:0">Queue</h2>
+          <span id="queuePausedTag" class="pill warn hidden" title="The worker is paused: queued items wait; running items finish.">paused</span>
+          <button class="ghost" id="queuePause" title="Pause the worker: queued items wait, running items finish">Pause</button>
+          <button class="ghost" id="queueRetry" title="Re-queue every failed item">Retry failed</button>
+          <button class="ghost" id="queueBatch" title="Paste one task per line and queue them all">Batch paste</button>
+          <button class="ghost" id="queueClear" title="Remove all queued (not yet started) tasks">Clear queued</button>
+          <button class="ghost" id="queuePrune" title="Remove all finished (done/failed/cancelled) items - the newest few are kept; History keeps the full record">Clear finished/failed</button>
+        </div>
+        <div id="batchForm" class="hidden" style="margin:10px 0">
+          <textarea id="batchText" rows="6" style="width:100%" placeholder="One task per line… each line becomes a queued task"></textarea>
+          <div class="card-toolbar" style="margin-top:6px">
+            <button class="primary" id="batchSubmit" type="button">Queue all</button>
+            <button class="ghost" id="batchCancel" type="button">Cancel</button>
+            <span class="hint" id="batchHint" style="color:var(--dim); font-size:11px"></span>
+          </div>
+        </div>
+        <div id="queueList"></div>
+      </div>
+
+      <div class="card" id="schedulesCard">
+        <div class="card-toolbar">
+          <h2 style="flex:1; margin:0">Scheduled tasks</h2>
+          <button class="ghost" id="schedNew" title="Create a schedule: the task runs on a cadence through the normal approval gate">New schedule</button>
+        </div>
+        <p class="hint" id="schedulesEmpty">Nothing scheduled — set a task to run hourly, daily, or weekly. It waits in the queue like any other task, approvals included.</p>
+        <div id="schedulesList"></div>
+        <div id="schedForm" class="hidden" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--line)">
+          <textarea id="schedTask" rows="2" style="width:100%" placeholder="Task to run on a schedule…"></textarea>
+          <div style="display:flex; gap:8px; margin-top:6px; align-items:center; flex-wrap:wrap">
+            <select id="schedCadence" title="How often the task runs">
+              <option value="hourly">Every hour</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+            </select>
+            <input id="schedTime" type="time" class="hidden" title="Time of day the task runs">
+            <select id="schedWeekday" class="hidden" title="Day of week">
+              <option value="mon">Monday</option>
+              <option value="tue">Tuesday</option>
+              <option value="wed">Wednesday</option>
+              <option value="thu">Thursday</option>
+              <option value="fri">Friday</option>
+              <option value="sat">Saturday</option>
+              <option value="sun">Sunday</option>
+            </select>
+            <button class="primary" id="schedCreate" type="button">Create</button>
+            <button class="ghost" id="schedCancel" type="button">Cancel</button>
+            <span class="hint" id="schedHint" style="color:var(--dim); font-size:11px"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="view hidden" id="view-history">
+      <div class="card">
+      <h2>History</h2>
+      <div class="hist-toolbar">
+        <input type="text" id="histSearch" placeholder="Search tasks, results, sites…">
+        <div class="hist-row2">
+          <input type="text" id="histSite" placeholder="site…" style="flex:1">
+          <input type="date" id="histFrom" title="From date" style="flex:1">
+          <input type="date" id="histTo" title="To date" style="flex:1">
+        </div>
+        <div id="histChips">
+          <button data-status="all" class="on">All</button>
+          <button data-status="done">Done</button>
+          <button data-status="error">Error</button>
+          <button data-status="stopped">Stopped</button>
+          <button data-status="running,waiting">Active</button>
+        </div>
+        <div class="hist-export">
+          <span id="histCount" class="meta-info"></span>
+          <span style="flex:1"></span>
+          <button id="histExport" title="Download the filtered history as CSV">CSV</button>
+          <button id="histExportJson" title="Download the filtered history as JSON">JSON</button>
+        </div>
+      </div>
+      <details class="card" id="statsBox" open>
+        <summary>Success by site</summary>
+        <div id="statsBody"><div class="empty">Loading…</div></div>
+      </details>
+      <div id="historyList"><div class="empty">No sessions yet</div></div>
+      <details id="poolEventsBox">
+        <summary>Pool activity</summary>
+        <div id="poolEvents"><div class="empty">No pool events yet</div></div>
+      </details>
+    
+      </div>
+    </div>
+
+    <div class="view hidden" id="view-audit">
+      <div class="card">
+      <h2>Audit log</h2>
+      <div class="hist-toolbar">
+        <input type="text" id="auditSearch" placeholder="Search decisions, actions, urls…">
+        <div class="hist-row2">
+          <select id="auditKinds" style="flex:1; background:var(--inset); border:1px solid var(--line); color:var(--text); padding:4px 8px; border-radius:6px; font-size:12px">
+            <option value="">All decisions</option>
+            <option value="approve">Approvals</option>
+            <option value="deny">Denials</option>
+            <option value="cancel">Cancels</option>
+            <option value="reply">Question replies</option>
+            <option value="pending">Pending</option>
+          </select>
+          <div class="audit-export">
+            <span id="auditCount" class="meta-info"></span>
+            <button id="auditExport" title="Download the audit trail as CSV">CSV</button>
+          </div>
+        </div>
+      </div>
+      <div id="auditList"><div class="empty">No approvals, denials or questions recorded yet.</div></div>
+    
+      </div>
+    </div>
+
+    <div class="view hidden" id="view-settings">
+      <div class="card" id="modelMgr">
+        <h2>Model (Ollama)</h2>
+        <p id="mmStatus" class="mm-status">Checking Ollama…</p>
+        <div id="mmVisionHint" class="mm-vision-hint hidden"></div>
+        <div id="mmList" class="mm-list"></div>
+        <div class="mm-pullrow">
+          <input id="mmPullInput" type="text" placeholder="Pull a model, e.g. qwen2.5:7b or llama3.2:3b" />
+          <button id="mmPullBtn" class="ghost" type="button">Pull</button>
+        </div>
+        <div id="mmProgress" class="mm-progress hidden">
+          <div class="mm-bar"><div id="mmBarFill"></div></div>
+          <span id="mmProgressText"></span>
+        </div>
+      </div>
+      <div class="card" id="profileMgr">
+        <h2>Persistent profile</h2>
+        <p class="mm-status">
+          A <b>persistent profile</b> is a folder on disk where the shared
+          browser keeps its logins, cookies, and settings between tasks — like a
+          normal browser profile. Without one, every task starts from a fresh,
+          signed-out browser. It stays on your machine, never synced anywhere.
+        </p>
+        <p id="pfStatus" class="mm-status">Loading…</p>
+        <div class="mm-pullrow">
+          <input id="pfPathInput" type="text"
+                 placeholder="Folder for the profile, e.g. C:\Users\you\lazypcuser-profile" />
+          <button id="pfCreateBtn" class="ghost" type="button">Enable</button>
+        </div>
+        <div class="mm-pullrow">
+          <button id="pfOpenBtn" class="ghost" type="button" title="Open the profile folder in Explorer (stops the shared browser first if it's up)">Open folder</button>
+          <button id="pfStopBtn" class="ghost" type="button" title="Close the shared browser window so the folder is free">Stop browser</button>
+          <button id="pfWipeBtn" class="ghost" type="button" title="Delete the profile folder — every login and cookie in it — and stop using a persistent profile">Delete profile data…</button>
+        </div>
+        <p id="pfNote" class="mm-status" style="min-height:1em"></p>
+      </div>
+      <div class="card" id="restartBanner" style="display:none">
+        <span><b>Restart required</b> — the running app still uses the old
+        settings. Restart via <code>start.bat</code> or the tray to apply.</span>
+        <button class="ghost" id="envDismissRestart">Dismiss</button>
+      </div>
+      <div class="card">
+        <h2>Settings</h2>
+        <p style="color:var(--dim); font-size:var(--text-sm)">
+          Effective configuration is shown in the tables below. Changes edit the
+          project's <code>.env</code> file (a timestamped backup is saved first)
+          and take effect after a restart — the running app is never reconfigured
+          mid-run. Read-only keys that this form can't edit (e.g. extra
+          <code>.env</code> entries) are listed at the bottom.
+        </p>
+        <div style="display:flex; gap:var(--space-4); flex-wrap:wrap; margin:var(--space-2) 0 var(--space-3)">
+          <div style="flex:1; min-width:260px">
+            <h3 style="margin:0 0 var(--space-2); font-size:var(--text-md)">Effective (running)</h3>
+            <table class="params-table" id="settingsTable"><tbody></tbody></table>
+          </div>
+          <div style="flex:1; min-width:260px">
+            <h3 style="margin:0 0 var(--space-2); font-size:var(--text-md)">Pending restart diffs</h3>
+            <table class="params-table" id="diffTable"><tbody></tbody></table>
+            <div id="diffEmpty" class="empty" style="padding:var(--space-2)">Running config matches .env — nothing pending.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Edit .env</h2>
+        <form id="envForm"></form>
+        <div id="envSaveBar">
+          <button class="primary" id="envSave" type="button">Save to .env</button>
+          <span id="envSaveStatus"></span>
+        </div>
+        <details id="envRaw" style="margin-top:var(--space-3)">
+          <summary>Unknown keys in .env (shown, never removed)</summary>
+          <div id="envUnknown" class="empty" style="padding:var(--space-2)">None — every key in .env is editable here.</div>
+        </details>
+      </div>
+      <div class="card" id="instructionsCard">
+        <h2>Standing instructions</h2>
+        <p style="color:var(--dim); font-size:var(--text-sm)">
+          Written once, applied to <em>every</em> task — like Cowork's global
+          instructions. Use them for preferences and context: tone, favorite
+          sites, where to save files, how to format results. They can steer the
+          agent but never weaken the approval gate: safety rules always win.
+        </p>
+        <textarea id="standingText" rows="6" style="width:100%" placeholder="e.g. Save downloads to Desktop\\downloads. Prefer smartschool sites already open. Summaries in plain English, max 5 bullets."></textarea>
+        <div style="display:flex; gap:8px; margin-top:8px; align-items:center">
+          <button class="primary" id="standingSave" type="button">Save instructions</button>
+          <button class="ghost" id="standingClear" type="button">Clear</button>
+          <span id="standingStatus" style="color:var(--dim); font-size:12px"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="view hidden" id="view-help">
+      <div class="card">
+        <h2>Help</h2>
+        <h3 style="font-size:var(--text-md); margin:12px 0 6px">Keyboard shortcuts</h3>
+        <table class="params-table">
+          <tr><td class="k">Ctrl/Cmd+K</td><td>Command palette (new task, navigate, theme, retry failed, raw log)</td></tr>
+          <tr><td class="k">/</td><td>Focus the task input</td></tr>
+          <tr><td class="k">R</td><td>Focus the reply box on a question card</td></tr>
+          <tr><td class="k">A</td><td>Approve the shown action</td></tr>
+          <tr><td class="k">D</td><td>Deny the shown action</td></tr>
+          <tr><td class="k">Esc</td><td>Close dialogs (replay)</td></tr>
+          <tr><td class="k">S</td><td>Save pending .env changes (Settings view only)</td></tr>
+          <tr><td class="k">dbl-click</td><td>Edit a queued task in place (Enter saves, Esc cancels)</td></tr>
+        </table>
+        <h3 style="font-size:var(--text-md); margin:16px 0 6px">Safety model</h3>
+        <div style="color:var(--dim); font-size:var(--text-sm)">
+<div style="color:var(--dim); font-size:12px">
+        Every click, form fill, and submit pauses for your approval. Passwords, card
+        numbers and verification codes always require a check. When a CAPTCHA or 2FA
+        appears, the agent asks you to handle it manually — it never attempts to bypass
+        bot protection.
+      </div>
+      <div id="desktopNote" class="profile-note hidden" style="font-size:12px; margin-top:10px">
+        <strong>Desktop control is ON</strong> — desktop actions drive your real
+        mouse, keyboard, and windows. Every one of them pauses for your approval
+        (closing windows gets extra scrutiny). The agent can read the screen via
+        <code>desktop_screenshot</code> (OCR + coordinates; never gated, whole
+        desktop is captured). Nothing bypasses the gate, but if you approve an
+        action you didn't expect, stop and check what the agent is doing. The
+        mouse-corner failsafe is always armed.
+      </div>
+      <div id="profileNote" class="profile-note hidden" style="font-size:12px; margin-top:10px">
+        <strong>Persistent profile is ON</strong> — logins and cookies survive between
+        sessions. This is convenient, but treat this browser like your own: anything
+        logged in can be acted on, and the profile folder holds sensitive data. Never
+        point it at a machine-shared folder; delete the folder (or unset
+        <code>BROWSER_PROFILE_DIR</code>) to wipe it. Don't leave the agent alone on
+        logged-in accounts you care about.
+      </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="palette" class="hidden" role="dialog" aria-modal="true" aria-label="Command palette">
+  <div class="palette-card">
+    <input id="paletteInput" placeholder="Type a command… (go to, new task, theme, retry)" autocomplete="off">
+    <div id="paletteList"></div>
+    <div class="kbd-hint"><span>↑↓ navigate</span><span>↵ run</span><span>esc close</span></div>
+  </div>
+</div><div id="replayModal" class="modal hidden">
+  <div class="replay-card" id="replayCard">
+    <div class="replay-head">
+      <h3 id="replayTitle">Session replay</h3>
+      <button id="replayClose" aria-label="Close replay" style="background:none; border:1px solid var(--line); color:var(--dim); border-radius:6px; cursor:pointer; padding:2px 8px">✕</button>
+    </div>
+    <div id="replayBody" class="replay-body"><div class="empty">Pick a session and press Replay.</div></div>
+    <div id="replayControls" class="replay-controls">
+      <button id="replayPrev" title="Previous step (left arrow)">←</button>
+      <input id="replaySlider" type="range" min="0" max="0" value="0"
+             aria-label="Timeline position" />
+      <button id="replayNext" title="Next step (right arrow)">→</button>
+      <span id="replayCount" class="replay-count">0 / 0</span>
+      <label class="replay-gates-only" title="Show only the approval gates and questions">
+        <input id="replayGatesOnly" type="checkbox" /> gates only
+      </label>
+      <button id="replayRaw" title="Raw events around this step">raw ⌄</button>
+    </div>
+    <div id="replayRawBox" class="replay-raw hidden"></div>
+  </div>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
+<div id="quickSettings" class="qs-pop hidden" role="dialog" aria-label="Quick settings">
+  <h3>Quick settings</h3>
+  <div class="qs-row">
+    <label class="env-switch"><input type="checkbox" id="qsValidation"> Result validation</label>
+    <span class="qs-help">A second LLM checks the agent's “done” claim before the card reaches you.</span>
+  </div>
+  <div class="qs-row">
+    <label class="env-switch"><input type="checkbox" id="qsVision"> Page vision</label>
+    <span class="qs-help">Send screenshots to the agent model (needs a vision-capable model). Applies to the next task.</span>
+  </div>
+  <div class="qs-row">
+    <label class="env-switch"><input type="checkbox" id="qsDesktop"> Desktop control</label>
+    <span class="qs-help">Let the agent drive mouse/keyboard/windows — every action still pauses for approval.</span>
+  </div>
+  <div class="qs-row qs-steps">
+    <label for="qsMaxSteps">Steps per task</label>
+    <input id="qsMaxSteps" type="number" min="1" max="500" step="1" aria-label="Max agent steps per task">
+    <button id="qsStepsApply" class="ghost" type="button">Apply</button>
+    <span class="qs-help">Hard cap on agent steps. Applies to the next task.</span>
+  </div>
+  <div id="qsStatus" class="qs-status"></div>
+</div>
+
+
+<!-- app.js is served as a concatenation of static/js/*.js
+     (see lazypcuser/main.py _serve_app_js) in sorted order -->
+
+<script>
+/* ---- stub backend: fetch() + EventSource shim with a scripted demo ---- */
+(function () {
+  const events = [];
+  let cursor = 0;
+  const waiters = [];
+  function push(ev) { events.push(ev); waiters.forEach(w => w()); }
+  const clicks = [
+    { kind: 'approval_request', seq: 1, approval_id: 'demo-click-1', action: 'click',
+      params: { index: 12 }, risk: 'medium',
+      reasons: ['clicking can navigate, submit, or purchase'],
+      url: 'https://www.ebay.com/sch/i.html?nkw=thinkpad' },
+    { kind: 'question', seq: 2, approval_id: 'demo-q-1', action: 'ask_user',
+      question: 'The portal wants a 2FA code - please grab it from your email.' },
+    { kind: 'done', seq: 3, result: 'Found 3 listings under $50 and saved the shortlist.' },
+  ];
+  let next = 0;
+  const origFetch = window.fetch;
+  window.fetch = async function (url, opts) {
+    url = String(url);
+    if (url === '/api/config') {
+      return { ok: true, status: 200, json: async () => ({
+        model: 'qwen2.5:14b', base_url: 'http://localhost:11434/v1', headless: false }) };
+    }
+    if (url === '/api/ollama/status') {
+      return { ok: true, status: 200, json: async () => ({ ok: true,
+        models: ['qwen2.5:14b', 'llama3.1:8b'] }) };
+    }
+    if (url === '/api/sessions' && (!opts || opts.method !== 'POST')) {
+      return { ok: true, status: 200, json: async () => ({ active: [], history: [
+        { id: 'abc123', task: 'Search eBay for a used ThinkPad T480 under $50',
+          status: 'done', created: Date.now() / 1000 - 86400 } ] }) };
+    }
+    if (url === '/api/sessions' && opts && opts.method === 'POST') {
+      return { ok: true, status: 200, json: async () => ({ id: 'demo123', status: 'starting' }) };
+    }
+    if (url.startsWith('/api/sessions/demo123/approval')) {
+      const body = JSON.parse(opts.body);
+      push({ kind: 'approval_result', seq: events.length, approval_id: body.approval_id,
+             decision: body.action });
+      // after answering the click approval, surface the question; after the
+      // question, finish the run
+      if (body.approval_id === 'demo-click-1') { setTimeout(() => push(clicks[1]), 400); }
+      if (body.approval_id === 'demo-q-1') { setTimeout(() => push(clicks[2]), 400); }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    }
+    return { ok: false, status: 404, json: async () => ({ detail: 'stub' }) };
+  };
+  window.EventSource = class {
+    constructor(u) { this.url = u; this._pump(); }
+    _pump() {
+      const tick = () => {
+        while (cursor < events.length) { this.onmessage({ data: JSON.stringify(events[cursor]) }); cursor++; }
+        setTimeout(tick, 300);
+      };
+      setTimeout(tick, 300);
+      // initial demo events
+      setTimeout(() => push({ kind: 'status', seq: events.length, status: 'running' }), 500);
+      setTimeout(() => push({ kind: 'step', seq: events.length, n: 1, url: '' }), 900);
+      setTimeout(() => push(clicks[0]), 1400);
+    }
+    addEventListener(name, fn) { if (name === 'end') this._end = fn; }
+    close() {}
+  };
+})();
+</script>
+<script>
+/* LazyPCUser console: task form, live feed, approval card, history. */
+"use strict";
+
+/* ------------------------------------------------------------- theme */
+/* Runs BEFORE first paint: without it a light-theme user gets a dark flash
+   on every reload, because the stylesheet defaults to dark. Only "light" is
+   ever written to the attribute - absence means dark (the original design).
+   Choice: saved setting > OS preference. Phase 3's Settings page reuses
+   localStorage.setItem("lpu_theme", ...). */
+(function initTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem("lpu_theme"); } catch { /* private mode */ }
+  if (saved === "light" || (!saved && window.matchMedia
+      && window.matchMedia("(prefers-color-scheme: light)").matches)) {
+    document.documentElement.dataset.theme = "light";
+  }
+})();
+
+const $ = (id) => document.getElementById(id);
+
+/* ------------------------------------------------- example task patterns */
+/* Clickable chips under the task box. Each is a best-practice brief:
+   site + concrete goal + output format + explicit off-limits. The
+   "stop and ask instead of guessing" clause matters: it gives the agent a
+   safe exit when a page doesn't match, instead of improvising. */
+const EXAMPLE_TASKS = [
+  {
+    cat: "school",
+    label: "assignment check",
+    text: "Log into my school portal, open the assignments page, and list every assignment with its due date and whether it's submitted. If the login page or portal looks different than expected, stop and ask me instead of guessing.",
+  },
+  {
+    cat: "school",
+    label: "download handouts",
+    text: "Go to my school portal's course page and download this week's syllabus and any posted handouts into my Downloads folder. Tell me the exact filenames you saved. If a file needs a login or verification I haven't done, ask me and wait.",
+  },
+  {
+    cat: "ebay",
+    label: "deal hunt",
+    text: "Search eBay for a used ThinkPad T480 under $50 with at least 8GB RAM. Compare the first two pages of listings and give me a ranked shortlist: item title, price, shipping cost, condition, seller rating, and the listing URL. Do not buy anything, watch anything, or contact any seller — research only.",
+  },
+  {
+    cat: "ebay",
+    label: "sold-price check",
+    text: "On eBay, search for “NES console” and then filter to Sold listings. Report the 5 most recent sold prices with their dates so I know what mine is worth. Do not list anything or change any of my account settings.",
+  },
+  {
+    cat: "accounts",
+    label: "trial audit",
+    text: "Log into <site> and check whether I have an active paid subscription or free trial. Report the plan, renewal date, and price. Do not cancel, change payment methods, or edit any settings — just report. If you can't find the subscription page, ask me.",
+  },
+  {
+    cat: "accounts",
+    label: "supervised signup",
+    text: "Walk me through creating an account on <site>. Fill in only the fields I type in chat and confirm each form with me before submitting. If a CAPTCHA, email/SMS code, or phone verification appears, stop and let me handle it. Never invent answers about me.",
+  },
+];
+
+/* ------------------------------------------------------------- task coach */
+/* Checks the brief for the golden-rule components (GUIDE.md): a goal with a
+   site/target, the exact output to report, and what's off-limits. Pure local
+   heuristics — no LLM call, updates as you type. Misses hint, never block. */
+const COACH = {
+  goal: {
+    el: "coach_goal", miss: "name the site or app — “where” comes first",
+    check: (t) => /\b(site|portal|ebay|amazon|wikipedia|google|gmail|outlook|email|inbox|calendar|drive|docs|canvas|blackboard|github|youtube|reddit|notion|slack|teams|discord|steam|shop|store|website|web page|page|url|\.com|\.org|\.edu|\.net)\b/i.test(t) || /https?:\/\//i.test(t),
+  },
+  output: {
+    el: "coach_output", miss: "say what to report back — a list, a price, a file, a yes/no",
+    check: (t) => /\b(list|report|tell me|show me|summar(y|ize)|table|shortlist|rank|compare|export|download|save (it|the|my)|write|extract|find me|give me|count|how many|price|dates?|names?|emails?|filenames?)\b/i.test(t),
+  },
+  limits: {
+    el: "coach_limits", miss: "add one fence: “do not buy/contact/delete…” or “research only”",
+    check: (t) => /\b(do not|don't|never|without my|only (research|report|read|look)|no (buying|purchases|payments|signups|deletions?|downloads)|research only|read.only|just (report|check|look|read)|don.?t (buy|pay|submit|delete|contact|sign|post|send|install|click))\b/i.test(t),
+  },
+};
+
+const SECRET_RE = /\b(my |the )?(password|credentials|card number|credit card|cvv|ssn|bank account|2fa|otp|one-time code)\b/i;
+
+function coachCheck() {
+  const box = $("coach");
+  const input = $("taskInput");
+  const trimmed = (input ? input.value : "").trim();
+  if (!trimmed) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  const misses = [];
+  for (const key of Object.keys(COACH)) {
+    const spec = COACH[key];
+    const el = $(spec.el);
+    const ok = spec.check(trimmed);
+    el.textContent = (ok ? "● " : "○ ") + key;
+    el.title = ok ? "" : spec.miss;
+    el.className = "coach-item " + (ok ? "ok" : "miss");
+    if (!ok) misses.push(spec.miss);
+  }
+  const secret = SECRET_RE.test(trimmed);
+  const tip = $("coachTip");
+  if (secret) {
+    tip.textContent = "⚠ involves a password/secret — the agent will ask, and you type it";
+    tip.className = "coach-tip";
+  } else if (misses.length === 0) {
+    tip.textContent = "solid brief — start when ready";
+    tip.className = "coach-tip ok";
+  } else {
+    tip.textContent = misses[0] + (misses.length > 1 ? ` (+${misses.length - 1} more)` : "");
+    tip.className = "coach-tip";
+  }
+}
+
+function _makeChip({ label, title, mine = false, onDelete = null }) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "chip" + (mine ? " mine" : "");
+  b.title = title;
+  b.appendChild(document.createTextNode(label));
+  b.addEventListener("click", () => {
+    $("taskInput").value = title;
+    coachCheck();
+    $("taskInput").focus();
+  });
+  if (mine && onDelete) {
+    const x = document.createElement("span");
+    x.className = "x";
+    x.textContent = "✕";
+    x.title = "Delete this chip";
+    x.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      onDelete();
+    });
+    b.appendChild(x);
+  }
+  return b;
+}
+
+function renderExamples() {
+  const row = $("exampleRow");
+  if (!row) return;
+  for (const ex of EXAMPLE_TASKS) {
+    const cat = document.createElement("span");
+    cat.className = "cat";
+    cat.textContent = ex.cat;
+    const b = _makeChip({ label: "", title: ex.text });
+    b.insertBefore(cat, b.firstChild);
+    b.appendChild(document.createTextNode(ex.label));
+    row.appendChild(b);
+  }
+  refreshCustomChips();
+}
+
+async function refreshCustomChips() {
+  const row = $("customRow");
+  if (!row) return;
+  let chips = [];
+  try {
+    chips = (await (await fetch("/api/chips")).json()).chips || [];
+  } catch {/* server older than the chips API; hide the row */}
+  row.innerHTML = "";
+  row.classList.toggle("hidden", chips.length === 0);
+  for (const c of chips) {
+    row.appendChild(_makeChip({
+      label: c.label,
+      title: c.text,
+      mine: true,
+      onDelete: () => deleteChip(c.id),
+    }));
+  }
+}
+
+async function deleteChip(id) {
+  try {
+    await fetch(`/api/chips/${id}`, { method: "DELETE" });
+  } catch {/* leave the chip; the row refreshes on next load */}
+  refreshCustomChips();
+}
+
+async function saveChip() {
+  const input = $("taskInput");
+  const text = (input ? input.value : "").trim();
+  const hint = $("saveHint");
+  if (text.length < 3) {
+    hint.textContent = "type a task first, then save it as a chip";
+    return;
+  }
+  const label = ($("chipLabel").value || "").trim() || text.slice(0, 24) + (text.length > 24 ? "…" : "");
+  try {
+    const res = await fetch("/api/chips", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label, text }),
+    });
+    if (!res.ok) {
+      const detail = await res.json().catch(() => ({}));
+      hint.textContent = detail.detail || "could not save chip";
+      return;
+    }
+  } catch {
+    hint.textContent = "could not reach the server";
+    return;
+  }
+  $("chipLabel").value = "";
+  input.value = "";
+  coachCheck();
+  hint.textContent = "";
+  $("saveForm").classList.add("hidden");
+  refreshCustomChips();
+}
+
+/* ------------------------------------------------------------------ state */
+const FEED_CAP = 200;   // rows kept in the live feed DOM (older are trimmed)
+const HISTORY_CAP = 200; // rows rendered in the history list (newest first)
+
+const state = {
+  gateMode: "supervised",
+  qs: { resultValidation: false, useVision: false, desktopControl: false,
+        maxSteps: 40, busy: false }, // quick-settings popover (26-quick-settings.js)
+  sessionId: null,
+  cursor: 0,
+  approvalId: null,
+  editing: false,
+  endTimer: null,
+  es: null,          // the live per-session EventSource (recreated on reconnect)
+  esGeneration: 0,   // +1 per connect; stale SSE callbacks are dropped
+  bus: null,         // the one global EventSource (session-agnostic)
+  busSeq: 0,         // last global event seq seen (for since_seq replay)
+  busGeneration: 0,  // +1 per (re)connect; stale callbacks are dropped
+};
+
+/* ---------------------------------------------------- global event stream */
+/* ONE EventSource for the whole page. Lifecycle facts (queue advanced, pool
+   recovered, sessions started/finished) arrive here and are routed to the
+   panels - the old three setInterval pollers are gone, so idle tabs no
+   longer hammer the server every few seconds. The per-session feed keeps its
+   own richer stream; this bus is everything session-agnostic. */
+function routeEvent(ev) {
+  const data = ev;
+  state.busSeq = Math.max(state.busSeq, data.seq || 0);
+  switch (data.kind) {
+    case "session_created":
+      scheduleHistoryRefresh();
+      break;
+    case "session_status":
+      if (data.session_id === state.sessionId && data.seq === undefined) {
+        // cursor reconciliation lives on the per-session stream; bus events
+        // never render into the feed directly.
+      }
+      scheduleHistoryRefresh();
+      if (["done", "error", "cancelled", "stopped"].includes(data.status)) {
+        refreshConfig(); // a finished run frees the browser: refresh the pill
+      }
+      break;
+    case "session_event":
+      if (data.event_kind === "approval_request" || data.event_kind === "question") {
+        // A run somewhere needs a human. Nudge the tab title so the request
+        // is visible even when this tab is in the background.
+        document.title = "⏳ LazyPCUser — needs your approval";
+        toast(
+          data.event_kind === "question" ? "The agent has a question" : "Approval needed",
+          data.event_kind === "question"
+            ? "Click to answer."
+            : "The agent wants to " + (data.action || "act") + " - click to review.",
+          "warn",
+          () => routeTo("tasks", { session: data.session_id }));
+      }
+      break;
+    case "approval_resolved":
+      document.title = "LazyPCUser";
+      break;
+    case "queue_changed":
+      onQueueChanged(data);
+      updateQueueBadge();
+      break;
+    case "pool_changed":
+      schedulePoolRefresh();
+      renderPoolEvents();
+      if (data.event_kind && data.event_kind !== "session_claimed"
+          && data.event_kind !== "session_released") {
+        toast("Shared browser recovered",
+              data.event_kind + " - the pool handled it.",
+              "warn", () => routeTo("history"));
+      }
+      break;
+    case "history_changed":
+      scheduleHistoryRefresh();
+      loadAudit();
+      break;
+    case "downloads_changed":
+      if (typeof refreshDownloads === "function") refreshDownloads();
+      if (data.action === "created" && data.file) {
+        toast("Agent wrote a file", data.file, "",
+              () => routeTo("tasks", { downloads: "1" }));
+      }
+      break;
+    case "profile_changed":
+      loadProfileMgr();
+      break;
+    case "ollama_changed":
+      onOllamaChanged(data);
+      break;
+    case "gate_changed":
+      // Single source of truth: the pill renders state.gateMode, and the
+      // server's ack/broadcast is the only thing that sets it (12-gate-mode.js).
+      if (data.gate_mode && data.gate_mode !== state.gateMode) {
+        state.gateMode = data.gate_mode;
+        renderGatePill();
+        toast("Gate mode: " + data.gate_mode,
+              data.gate_mode === "auto"
+                ? "Routine actions now run free - dangerous ones still ask."
+                : "Every mutating action asks for approval again.");
+      }
+      break;
+    case "schedule_changed":
+      // Debounced: a tick can fire several schedules in one wake-up.
+      clearTimeout(routeEvent._schedT);
+      routeEvent._schedT = setTimeout(refreshSchedules, 400);
+      break;
+    case "instructions_changed":
+      loadStanding(); // another tab edited them - keep this one in sync
+      break;
+    case "config_changed":
+      // Quick settings (27-quick-settings.js) persisted + live-applied
+      // somewhere: re-hydrate this tab's controls from /api/config.
+      refreshConfig();
+      break;
+    default:
+      break; // unknown kinds are ignorable by older frontends by design
+  }
+}
+
+function connectBus() {
+  const gen = ++state.busGeneration;
+  if (state.bus) state.bus.close();
+  const es = new EventSource(`/api/events?since_seq=${state.busSeq}`);
+  state.bus = es;
+  es.onmessage = (m) => {
+    if (gen !== state.busGeneration) return; // stale stream from a reconnect
+    let data;
+    try { data = JSON.parse(m.data); } catch { return; }
+    routeEvent(data);
+  };
+  // EventSource auto-reconnects and re-issues this same URL, so since_seq
+  // replays exactly what we missed while the socket was down.
+  es.onerror = () => { /* keep the stream; EventSource retries with backoff */ };
+}
+
+/* ------------------------------------------------------ feed DOM helpers */
+/* The live feed is capped: rows beyond FEED_CAP are trimmed from the top so a
+   thousands-of-steps run can't grow the DOM (and the tab's memory) forever.
+   A notice row marks the trim point; older events stay in the session log. */
+let _feedTrimmed = false;
+
+function _appendFeed(row) {
+  const feed = $("feed");
+  feed.appendChild(row);
+  while (feed.children.length > FEED_CAP) {
+    feed.removeChild(feed.firstChild);
+    if (!_feedTrimmed) {
+      _feedTrimmed = true;
+      const note = document.createElement("div");
+      note.className = "ev";
+      note.innerHTML = '<span class="t"></span><div class="body">⋯ older events trimmed — use “Load earlier” or the raw log for the full history</div>';
+      feed.insertBefore(note, feed.firstChild);
+    }
+  }
+  feed.scrollTop = feed.scrollHeight;
+}
+
+/* Generic row builder for paged-back history: no side effects (no statusLine
+   writes, no approval re-shows) - those belong to live rendering only. */
+function _buildRowSimple(ev) {
+  const row = document.createElement("div");
+  row.className = "ev " + (ev.kind || "");
+  const time = (ev.ts || "").replace("T", " ").slice(11, 19) || "--:--:--";
+  let text = ev.kind;
+  if (ev.kind === "step") text = `— step ${ev.n} —`;
+  else if (ev.kind === "done") text = `✔ ${ev.result || "Finished."}`;
+  else if (ev.kind === "error") text = `Error: ${ev.error}`;
+  else if (ev.kind === "action") text = `wants to ${ev.action} — approval requested`;
+  else if (ev.kind === "action_result") text = `${ev.action} ok (${ev.seconds}s)`;
+  else if (ev.kind === "action_error") text = `${ev.action} failed: ${ev.error}`;
+  else if (ev.kind === "denied") text = `✖ ${ev.action} denied`;
+  else if (ev.kind === "validation_failed") text = `⚖️ validator flagged the done claim (${ev.reason || "unclear"}) — agent continues`;
+  else if (ev.kind === "cancelled") text = `Cancelled: ${ev.comment || ""}`;
+  else if (ev.kind === "question") text = `❓ Agent asks: ${ev.question || ""}`;
+  else if (ev.kind === "question_loop") text = `🔁 watchdog: the agent repeated the same question (${ev.repeats || "?"} asks) - steered back on track`;
+  else if (ev.kind === "pool_event") text = `🛟 pool: ${ev.event || ""}`;
+  else text = JSON.stringify(ev).slice(0, 160);
+  row.innerHTML = `<span class="t">${esc(time)}</span><div class="body">${esc(text)}</div>`;
+  return row;
+}
+
+/* Page back through an older session's events ("load earlier" button). */
+async function loadEarlier() {
+  const id = state.sessionId;
+  if (!id || !state.hasMore || state.loadingEarlier) return;
+  state.loadingEarlier = true;
+  const btn = $("loadEarlier");
+  btn.disabled = true;
+  try {
+    const snap = await (await fetch(
+      `/api/sessions/${id}?limit=${FEED_CAP}&before=${state.firstSeq}`)).json();
+    const evs = snap.events || [];
+    if (evs.length) {
+      const feed = $("feed");
+      const beforeHeight = feed.scrollHeight;
+      const atBottom = feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 4;
+      for (let i = evs.length - 1; i >= 0; i--) {
+        feed.insertBefore(_buildRowSimple(evs[i]), feed.firstChild);
+      }
+      if (!atBottom) feed.scrollTop += feed.scrollHeight - beforeHeight;
+      state.firstSeq = evs[0].seq;
+    }
+    state.hasMore = !!snap.has_more;
+    $("loadEarlier").classList.toggle("hidden", !snap.has_more);
+  } catch {
+    $("statusLine").textContent = "Could not load earlier events.";
+  } finally {
+    state.loadingEarlier = false;
+    btn.disabled = false;
+  }
+}
+
+/* --------------------------------------------------- app shell (Phase 3) */
+/* Hash router: #/tasks, #/queue, #/history, #/audit, #/settings, #/help.
+   Deep links survive: /?session=<id> (tray toasts) migrates to
+   #/tasks?session=<id>, and openSession() itself routes to Tasks. */
+const VIEWS = ["tasks", "queue", "history", "audit", "settings", "help"];
+
+function parseHash() {
+  const h = location.hash.replace(/^#\/?/, "");
+  const [path, query] = h.split("?");
+  const parts = path.split("/").filter(Boolean);
+  return { view: VIEWS.includes(parts[0]) ? parts[0] : "tasks",
+           params: new URLSearchParams(query || "") };
+}
+
+function currentView() {
+  return document.querySelector(".view:not(.hidden)");
+}
+
+function routeTo(view, params, replace) {
+  let q = "";
+  if (params) {
+    const usp = params instanceof URLSearchParams
+      ? params : new URLSearchParams(Object.entries(params));
+    if (usp.toString()) q = "?" + usp.toString();
+  }
+  // location.pathname prefix: a bare "#/..." is a fragment-only URL and
+  // would PRESERVE any query string (e.g. the legacy /?session= link).
+  // replaceState takes a path; the hash SETTER takes a fragment only -
+  // assigning a full path to location.hash makes the whole path the fragment.
+  const frag = "#/" + view + q;
+  if (replace) {
+    history.replaceState(null, "", location.pathname + frag);
+    renderRoute(); // replaceState fires no hashchange - render now
+    return;
+  }
+  if (location.hash === frag) {
+    renderRoute(); // same hash: the browser fires no hashchange
+  } else {
+    location.hash = frag; // fires hashchange -> renderRoute
+    renderRoute(); // and render NOW: hashchange dispatch is async, and a
+    // palette action (or fast user) should see the view land immediately.
+    // renderRoute is idempotent, the double call is harmless.
+  }
+}
+
+function renderRoute() {
+  const { view, params } = parseHash();
+  for (const el of document.querySelectorAll(".view")) {
+    el.classList.toggle("hidden", el.id !== "view-" + view);
+  }
+  for (const a of document.querySelectorAll("#nav a")) {
+    a.classList.toggle("on", a.dataset.view === view);
+  }
+  if (view === "history") histResetAndLoad();
+  if (view === "audit") loadAudit();
+  if (view === "queue") refreshQueue();
+  if (view === "settings") {
+    fillSettings();
+    loadEnvForm();
+    loadModelMgr();
+    loadProfileMgr();
+  }
+  const sid = params.get("session");
+  if (sid && view === "tasks" && state.sessionId !== sid) {
+    history.replaceState(null, "", location.pathname + "#/tasks"); // clean the query after opening
+    openSession(sid);
+  }
+}
+
+/* ------------------------------------------------ settings .env editor --- */
+const envState = { groups: [], unknown: [], dirty: false };
+
+let envLoadSeq = 0; // newer loads supersede older ones' renders
+async function loadEnvForm() {
+  const my = ++envLoadSeq;
+  let data, diffs;
+  try {
+    data = await (await fetch("/api/env")).json();
+    diffs = (await (await fetch("/api/env/diff")).json()).diffs || [];
+  } catch (e) {
+    toast("Settings", "Could not load .env form: " + e, "warn");
+    return;
+  }
+  if (my !== envLoadSeq) return; // a newer load exists; don't clobber the form
+  envState.groups = data.groups || [];
+  envState.unknown = data.unknown_keys || [];
+  renderEnvForm();
+  renderEnvDiffs(diffs);
+}
+
+function renderEnvForm() {
+  const form = $("envForm");
+  if (!form) return;
+  form.innerHTML = "";
+  for (const g of envState.groups) {
+    const det = document.createElement("details");
+    det.className = "env-group";
+    det.id = "envgroup-" + g.id;
+    const sum = document.createElement("summary");
+    sum.textContent = g.label;
+    det.appendChild(sum);
+    const body = document.createElement("div");
+    for (const k of g.keys) {
+      body.appendChild(buildEnvKey(k));
+    }
+    det.appendChild(body);
+    form.appendChild(det);
+  }
+  const unk = document.getElementById("envUnknown");
+  if (unk) {
+    unk.textContent = envState.unknown.length
+      ? "Not editable here: " + envState.unknown.join(", ")
+      : "None - every key in .env is editable here.";
+  }
+  envState.dirty = false;
+  setEnvStatus("");
+}
+
+function buildEnvKey(k) {
+  const wrap = document.createElement("div");
+  wrap.className = "env-key";
+  wrap.dataset.key = k.key;
+  const err = document.createElement("div");
+  err.className = "env-err";
+  err.style.display = "none";
+  if (k.kind === "bool") {
+    const row = document.createElement("div");
+    row.className = "env-switch-row";
+    const lab = document.createElement("label");
+    lab.className = "env-switch";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.dataset.key = k.key;
+    box.checked = ["1", "true", "yes", "on"].includes(String(k.value).trim().toLowerCase());
+    box.addEventListener("change", markEnvDirty);
+    lab.append(box, document.createTextNode(" " + k.key));
+    const def = document.createElement("span");
+    def.className = "env-def";
+    def.textContent = "(default: " + (k.default ? "true" : "false") + ")"
+      + (k.in_file ? "" : " - not in .env yet");
+    row.append(lab, def);
+    if (k.risky) row.appendChild(makeRiskyChip());
+    wrap.append(row);
+    wrap.appendChild(helpDiv(k.help));
+    wrap.appendChild(err);
+    return wrap;
+  }
+  const row = document.createElement("div");
+  row.className = "env-key-row";
+  const lab = document.createElement("label");
+  lab.textContent = k.key;
+  lab.htmlFor = "envkey-" + k.key;
+  const input = document.createElement("input");
+  input.type = "text";
+  input.id = "envkey-" + k.key;
+  input.value = k.value;
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.addEventListener("input", markEnvDirty);
+  const def = document.createElement("span");
+  def.className = "env-def";
+  def.textContent = (k.in_file ? "" : "not in .env yet - ")
+    + "default: " + (k.default === "" ? "(empty)" : k.default);
+  row.append(lab, input, def);
+  if (k.risky) row.appendChild(makeRiskyChip());
+  wrap.append(row);
+  wrap.appendChild(helpDiv(k.help));
+  wrap.appendChild(err);
+  return wrap;
+}
+
+function makeRiskyChip() {
+  const chip = document.createElement("span");
+  chip.className = "risky-chip";
+  chip.textContent = "risky";
+  return chip;
+}
+
+function helpDiv(text) {
+  const d = document.createElement("div");
+  d.className = "env-help";
+  d.textContent = text;
+  return d;
+}
+
+function markEnvDirty() {
+  envState.dirty = true;
+  setEnvStatus("Unsaved changes - press Save to write .env (a backup is made first).");
+}
+
+function setEnvStatus(text) {
+  const el = $("envSaveStatus");
+  if (el) el.textContent = text;
+}
+
+function findEnvMeta(key) {
+  for (const g of envState.groups) {
+    const k = g.keys.find((x) => x.key === key);
+    if (k) return k;
+  }
+  return null;
+}
+
+function showEnvKeyError(key, msg) {
+  const wrap = document.querySelector('#envForm .env-key[data-key="' + key + '"]');
+  const err = wrap && wrap.querySelector(".env-err");
+  if (err) {
+    err.textContent = msg;
+    err.style.display = "block";
+  }
+  setEnvStatus(msg);
+}
+
+function collectEnvUpdates() {
+  const updates = {};
+  for (const g of envState.groups) {
+    for (const k of g.keys) {
+      let val;
+      if (k.kind === "bool") {
+        const box = document.querySelector(
+          '#envForm input[type="checkbox"][data-key="' + k.key + '"]');
+        val = box && box.checked ? "true" : "false";
+      } else {
+        const inp = $("envkey-" + k.key);
+        val = inp ? inp.value : k.value;
+      }
+      const unchangedDefaultAbsent =
+        !k.in_file && String(val) === String(k.default);
+      if (!unchangedDefaultAbsent && String(val) !== String(k.value)) {
+        updates[k.key] = String(val);
+      }
+    }
+  }
+  return updates;
+}
+
+async function saveEnv() {
+  const updates = collectEnvUpdates();
+  if (!Object.keys(updates).length) {
+    setEnvStatus("No changes to save.");
+    return;
+  }
+  // Client-side guard rails mirroring the server validation.
+  for (const [key, val] of Object.entries(updates)) {
+    const meta = findEnvMeta(key);
+    if (!meta) continue;
+    if (meta.kind === "int") {
+      const n = Number(val);
+      if (!Number.isInteger(n) || Number.isNaN(n)
+          || (meta.min != null && n < meta.min)
+          || (meta.max != null && n > meta.max)) {
+        return showEnvKeyError(key, key + ": must be a whole number between "
+          + meta.min + " and " + meta.max);
+      }
+    }
+    if (meta.kind === "url" && val && !/^https?:\/\//.test(val)) {
+      return showEnvKeyError(key, key + ": must start with http:// or https://");
+    }
+  }
+  try {
+    const r = await fetch("/api/env", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ updates }),
+    });
+    const data = await r.json();
+    if (!r.ok) {
+      const msg = data.detail || "Save failed";
+      const m = String(msg).match(/^([A-Z_0-9]+):/);
+      if (m && $("envkey-" + m[1])) showEnvKeyError(m[1], msg);
+      setEnvStatus(msg);
+      toast("Settings", msg, "warn");
+      return;
+    }
+    showRestartBanner(true);
+    toast("Settings", ".env saved. Restart to apply.", "ok");
+    await loadEnvForm(); // refreshes values (and clears the status line)
+    setEnvStatus("Saved - backup: " + (data.backup || "none (file created)"));
+  } catch (e) {
+    setEnvStatus("Save failed: " + e);
+    toast("Settings", "Save failed: " + e, "warn");
+  }
+}
+
+function renderEnvDiffs(diffs) {
+  const table = $("diffTable");
+  if (!table) return;
+  const tbody = table.querySelector("tbody");
+  tbody.innerHTML = "";
+  const empty = $("diffEmpty");
+  if (!diffs.length) {
+    empty.style.display = "";
+    return;
+  }
+  empty.style.display = "none";
+  for (const d of diffs) {
+    const tr = document.createElement("tr");
+    const k = document.createElement("td");
+    k.className = "k";
+    k.textContent = d.key;
+    const v = document.createElement("td");
+    v.textContent = "running: " + JSON.stringify(d.running)
+      + "  |  .env: " + JSON.stringify(d.in_env);
+    tr.append(k, v);
+    tbody.appendChild(tr);
+  }
+}
+
+function showRestartBanner(show) {
+  const b = $("restartBanner");
+  if (!b) return;
+  b.style.display = show ? "" : "none";
+}
+
+/* ------------------------------------------- profile manager (Phase 5) --- */
+const pf = { configured: false, exists: false, path: "" };
+
+async function loadProfileMgr() {
+  let d;
+  try {
+    d = await (await fetch("/api/profile")).json();
+  } catch {
+    setPfStatus("bad", "Could not reach the LazyPCUser server.");
+    return;
+  }
+  pf.configured = !!d.configured;
+  pf.exists = !!d.exists;
+  pf.path = d.env_value || "";
+  const input = $("pfPathInput");
+  if (pf.path && !input.value) input.value = pf.path;
+  if (!pf.configured) {
+    setPfStatus("", "No persistent profile yet — every task starts from a fresh, signed-out browser.");
+  } else if (!pf.exists) {
+    setPfStatus("warn", `Profile folder is set to ${pf.path} but does not exist yet — it is created on the next browser start.`);
+  } else {
+    setPfStatus("ok", `Persistent profile: ${pf.path} (browser is ${d.pool_running ? "up" : "down"}${d.pool_busy ? ", task running" : ""}).`);
+  }
+  if (pf.configured) {
+    $("pfCreateBtn").textContent = "Update path";
+  }
+}
+
+function setPfStatus(cls, text) {
+  const el = $("pfStatus");
+  if (!el) return;
+  el.textContent = text;
+  el.className = "mm-status " + cls;
+}
+
+function pfNote(text, cls) {
+  const el = $("pfNote");
+  if (!el) return;
+  el.textContent = text || "";
+  el.className = "mm-status " + (cls || "");
+}
+
+async function profilePost(action, body) {
+  let r, d;
+  try {
+    r = await fetch(`/api/profile/${action}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || {}),
+    });
+    d = await r.json().catch(() => ({}));
+  } catch (e) {
+    pfNote(String(e), "bad");
+    return null;
+  }
+  if (!r.ok) {
+    pfNote(d.detail || r.statusText, "bad");
+    return null;
+  }
+  return d;
+}
+
+async function pfCreate() {
+  const path = $("pfPathInput").value.trim();
+  if (!path) { pfNote("Type a folder path first.", "warn"); return; }
+  const d = await profilePost("create", { path });
+  if (!d) return;
+  pfNote(`Saved — profile folder is ${d.path}. Backup: ${d.backup || "none"}. Restart the app to use it.`, "ok");
+  showRestartBanner(true);
+  loadProfileMgr();
+}
+
+async function pfOpen() {
+  const d = await profilePost("open");
+  if (!d) return;
+  pfNote(d.pool_stopped ? "Shared browser stopped; the profile folder is open in Explorer."
+                        : "Profile folder is open in Explorer.", "ok");
+  loadProfileMgr();
+}
+
+async function pfStop() {
+  const d = await profilePost("stop");
+  if (!d) return;
+  pfNote(d.stopped ? "Shared browser stopped — the profile folder is free again."
+                   : "Shared browser was already down.", "ok");
+  loadProfileMgr();
+}
+
+async function pfWipe() {
+  const btn = $("pfWipeBtn");
+  if (!btn.classList.contains("arm")) {
+    btn.classList.add("arm"); // second click confirms - an armed state survives reloads
+    pfNote("This permanently deletes every login, cookie, and saved session in the profile folder. Click again to confirm.", "warn");
+    setTimeout(() => btn.classList.remove("arm"), 8000);
+    return;
+  }
+  btn.classList.remove("arm");
+  const d = await profilePost("wipe");
+  if (!d) return;
+  if (d.deleted) {
+    pfNote(`Profile data deleted (${d.deleted}); .env no longer points at it. Backup: ${d.backup || "none"}. Restart to apply.`, "ok");
+    showRestartBanner(true);
+  } else {
+    pfNote("Profile folder was already gone; .env no longer points at it. Restart to apply.", "ok");
+    showRestartBanner(true);
+  }
+  loadProfileMgr();
+}
+
+function initProfileMgr() {
+  $("pfCreateBtn").addEventListener("click", pfCreate);
+  $("pfOpenBtn").addEventListener("click", pfOpen);
+  $("pfStopBtn").addEventListener("click", pfStop);
+  $("pfWipeBtn").addEventListener("click", pfWipe);
+  $("pfPathInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); pfCreate(); }
+  });
+}
+
+/* --------------------------------------------- model manager (Ollama) --- */
+const mm = { models: [], active: null, ok: null, loaded: false,
+             vision: [], useVision: false, desktopVision: "" };
+
+async function loadModelMgr() {
+  let data;
+  try {
+    data = await (await fetch("/api/ollama/status")).json();
+  } catch {
+    setMmStatus("bad", "Could not reach the LazyPCUser server.");
+    return;
+  }
+  mm.models = data.models || [];
+  mm.active = data.active || null;
+  mm.ok = !!data.ok;
+  mm.vision = data.vision_models || [];
+  mm.useVision = !!data.use_vision;
+  mm.desktopVision = data.desktop_vision_model || "";
+  mm.loaded = true;
+  renderVisionHint();
+  if (!mm.ok) {
+    setMmStatus("bad", `Ollama is not reachable (${data.root || ""}) — is it running? (\`ollama serve\`)`);
+    $("mmList").innerHTML = "";
+    return;
+  }
+  setMmStatus("ok", `Ollama is up — ${mm.models.length} model${mm.models.length === 1 ? "" : "s"} pulled.`);
+  renderModelList();
+}
+
+function setMmStatus(cls, text) {
+  const el = $("mmStatus");
+  if (!el) return;
+  el.textContent = text;
+  el.className = "mm-status " + cls;
+}
+
+function renderModelList() {
+  const list = $("mmList");
+  list.innerHTML = "";
+  if (!mm.models.length) {
+    list.innerHTML = '<div class="empty">No models pulled yet — pull one below (e.g. qwen2.5:7b).</div>';
+    return;
+  }
+  for (const name of mm.models) {
+    const row = document.createElement("div");
+    row.className = "mm-row";
+    const nm = document.createElement("span");
+    nm.className = "mm-name";
+    nm.textContent = name;
+    row.appendChild(nm);
+    if (mm.vision.includes(name)) {
+      const chip = document.createElement("span");
+      chip.className = "mm-vision-chip";
+      chip.textContent = "vision";
+      chip.title = "This model looks vision-capable (it can read screenshots)";
+      row.appendChild(chip);
+    }
+    if (name === mm.active) {
+      const chip = document.createElement("span");
+      chip.className = "mm-active-chip";
+      chip.textContent = "active";
+      row.appendChild(chip);
+    } else {
+      const btn = document.createElement("button");
+      btn.className = "ghost";
+      btn.textContent = "Use";
+      btn.title = `Make ${name} the model the agent uses`;
+      btn.addEventListener("click", () => pickModel(name));
+      row.appendChild(btn);
+    }
+    if (mm.vision.includes(name)) {
+      const cv = document.createElement("button");
+      cv.className = "ghost";
+      const cvOn = mm.useVision && mm.active === name;
+      cv.textContent = cvOn ? "✓ page vision" : "page vision";
+      cv.title = cvOn
+        ? "USE_VISION is on and this model is active — click to turn it off"
+        : "Turn on USE_VISION: send page screenshots to the model (screenshots go to the ACTIVE model)";
+      cv.addEventListener("click", () => setVision(name, "agent", !cvOn));
+      row.appendChild(cv);
+      const dv = document.createElement("button");
+      dv.className = "ghost";
+      const dvOn = mm.desktopVision === name;
+      dv.textContent = dvOn ? "✓ desktop vision" : "desktop vision";
+      dv.title = dvOn
+        ? "This model describes desktop screenshots — click to unset"
+        : "Use this model as the small vision model that describes desktop screenshots";
+      dv.addEventListener("click", () => setVision(name, "desktop", !dvOn));
+      row.appendChild(dv);
+    }
+    list.appendChild(row);
+  }
+}
+
+function renderVisionHint() {
+  const hint = $("mmVisionHint");
+  if (!hint) return;
+  const v = mm.vision || [];
+  const parts = [];
+  if (!mm.useVision) {
+    const cand = v[0];
+    if (cand) {
+      parts.push(`“${cand}” can read screenshots — `);
+      const b = document.createElement("button");
+      b.className = "ghost";
+      b.textContent = `turn on page vision with ${cand}`;
+      if (cand !== mm.active) {
+        b.title = "This also switches the active model, so the screenshots have somewhere to go";
+      }
+      b.addEventListener("click", () => setVision(cand, "agent", true));
+      parts.push(b);
+    }
+  }
+  if (v.length && !mm.desktopVision) {
+    const dv = v.find((m) => m !== mm.active) || v[0];
+    if (dv) {
+      if (parts.length) parts.push(" · ");
+      parts.push(`use “${dv}” for desktop screenshots? `);
+      const b = document.createElement("button");
+      b.className = "ghost";
+      b.textContent = "set desktop vision";
+      b.addEventListener("click", () => setVision(dv, "desktop", true));
+      parts.push(b);
+    }
+  }
+  hint.innerHTML = "";
+  if (!parts.length) { hint.classList.add("hidden"); return; }
+  hint.classList.remove("hidden");
+  for (const p of parts) {
+    if (typeof p === "string") hint.appendChild(document.createTextNode(p));
+    else hint.appendChild(p);
+  }
+}
+
+async function setVision(name, role, enabled) {
+  try {
+    const r = await fetch("/api/ollama/vision", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: name, role, enabled }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      toast("Could not update vision", d.detail || r.statusText, "bad");
+      return;
+    }
+    if (role === "agent") {
+      // The screenshots go to the active model: switching USE_VISION on for a
+      // non-active model would be a no-op, so pick it as the active one too.
+      if (enabled && mm.active !== name) {
+        await pickModel(name);
+      }
+      mm.useVision = enabled;
+      toast("Page vision " + (enabled ? "on" : "off"),
+            enabled ? `Screenshots go to ${name}.`
+                    : "The agent no longer sends screenshots.", "ok");
+    } else {
+      mm.desktopVision = enabled ? name : "";
+      toast("Desktop vision " + (enabled ? "set" : "cleared"),
+            enabled ? `${name} describes desktop screenshots.`
+                    : "No desktop vision model.", "ok");
+    }
+    renderModelList();
+    renderVisionHint();
+    refreshConfig();
+  } catch (e) {
+    toast("Could not update vision", String(e), "bad");
+  }
+}
+
+async function pickModel(name) {
+  try {
+    const r = await fetch("/api/ollama/pick", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: name }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      toast("Could not switch model", d.detail || r.statusText, "bad");
+      return;
+    }
+    mm.active = name;
+    renderModelList();
+    setMmStatus("ok", `Active model is now ${name} — applied live, no restart needed.`);
+    toast("Model switched", `${name} runs from the next task.`, "ok");
+    refreshConfig();
+  } catch (e) {
+    toast("Could not switch model", String(e), "bad");
+  }
+}
+
+async function pullModel() {
+  const input = $("mmPullInput");
+  const name = (input.value || "").trim();
+  if (!name) {
+    setMmStatus("bad", "Type a model name to pull, e.g. qwen2.5:7b.");
+    return;
+  }
+  try {
+    const r = await fetch("/api/ollama/pull", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: name }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      toast("Could not start pull", d.detail || r.statusText, "bad");
+      return;
+    }
+    $("mmProgress").classList.remove("hidden");
+    $("mmBarFill").style.width = "0%";
+    $("mmProgressText").textContent = `starting ${name}…`;
+    // Progress arrives as ollama_changed events on the global bus.
+  } catch (e) {
+    toast("Could not start pull", String(e), "bad");
+  }
+}
+
+function onOllamaChanged(data) {
+  if (data.action === "pulling") {
+    $("mmProgress").classList.remove("hidden");
+    if (typeof data.pct === "number") {
+      $("mmBarFill").style.width = data.pct + "%";
+      $("mmProgressText").textContent =
+        `pulling ${data.model} — ${data.pct}%${data.status ? " · " + data.status : ""}`;
+    } else if (data.status) {
+      $("mmProgressText").textContent = `pulling ${data.model} — ${data.status}`;
+    }
+  } else if (data.action === "success") {
+    $("mmBarFill").style.width = "100%";
+    $("mmProgressText").textContent = `${data.model} pulled ✓`;
+    setTimeout(() => $("mmProgress").classList.add("hidden"), 4000);
+    loadModelMgr(); // refresh the list; the new model appears with a Use button
+    toast("Model pulled", `${data.model} is ready — press Use to switch.`, "ok");
+  } else if (data.action === "error") {
+    $("mmProgress").classList.add("hidden");
+    toast("Model pull failed", data.error || "unknown error", "bad");
+  } else if (data.action === "vision") {
+    loadModelMgr(); // another tab (or the palette) changed a vision setting
+  }
+}
+
+function initModelMgr() {
+  $("mmPullBtn").addEventListener("click", pullModel);
+  $("mmPullInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); pullModel(); }
+  });
+}
+
+
+function fillSettings() {
+  Promise.all([
+    fetch("/api/config").then((r) => r.json()),
+    fetch("/api/health").then((r) => r.json()).catch(() => ({})),
+  ]).then(([cfg, health]) => {
+    const tbody = $("settingsTable").querySelector("tbody");
+    tbody.innerHTML = "";
+    const rows = [
+      ["Model", cfg.model || "(default)"],
+      ["Ollama URL", cfg.base_url || "-"],
+      ["Gate mode", cfg.gate_mode === "auto"
+        ? "auto (routine actions run free; dangerous ones still ask)"
+        : "supervised (every mutating action asks)"],
+      ["Max steps per task", String(cfg.max_steps ?? "-")],
+      ["Parallel tabs", String(cfg.parallel_tabs ?? 1)],
+      ["Persistent profile", cfg.persistent_profile ? "ON (logins survive restarts)" : "off"],
+      ["Desktop control", cfg.desktop_control ? "ON (every action gated)" : "off"],
+      ["Headed window", cfg.headless ? "headless" : "headed"],
+      ["Vision (screenshots to the model)", cfg.use_vision ? "on" : "off"],
+      ["Trusted domains", (cfg.trusted_domains || []).join(", ") || "-"],
+      ["Version", (health && health.version) || "-"],
+    ];
+    for (const [k, v] of rows) {
+      const tr = document.createElement("tr");
+      const td1 = document.createElement("td");
+      td1.className = "k";
+      td1.textContent = k;
+      const td2 = document.createElement("td");
+      td2.textContent = v;
+      tr.append(td1, td2);
+      tbody.appendChild(tr);
+    }
+  }).catch(() => {});
+}
+
+/* ------------------------------------------------------------- toasts --- */
+/* Debounced refreshes: bursts of bus events (a 20-item queue starting, or
+   task_started/claimed/released per step) must refetch history / pool health
+   once per burst, not once per event. Timers only run after a burst - there
+   is no polling anywhere. */
+let _histTimer = null;
+function scheduleHistoryRefresh() {
+  if (_histTimer) return;
+  _histTimer = setTimeout(() => { _histTimer = null; histResetAndLoad(); }, 250);
+}
+
+let _poolTimer = null;
+function schedulePoolRefresh() {
+  if (_poolTimer) return;
+  _poolTimer = setTimeout(() => { _poolTimer = null; refreshPoolHealth(); }, 400);
+}
+
+function toast(title, body, cls, onClick, ms) {
+  const box = $("toasts");
+  // Cap the stack: a pool-recovery storm must not cover the viewport. Oldest
+  // toasts beyond 4 are dropped first.
+  while (box.children.length >= 4) box.firstElementChild.remove();
+  const el = document.createElement("div");
+  el.className = "toast" + (cls ? " " + cls : "");
+  el.setAttribute("role", "status");
+  const b = document.createElement("b");
+  b.textContent = title;
+  const s = document.createElement("span");
+  s.className = "t-body";
+  s.textContent = body || "";
+  el.append(b, s);
+  if (onClick) {
+    el.addEventListener("click", () => { onClick(); el.remove(); });
+  }
+  box.appendChild(el);
+  setTimeout(() => el.remove(), ms || 6000);
+}
+
+/* ------------------------------------------------------------- boot */
+document.addEventListener("DOMContentLoaded", () => {
+  $("taskForm").addEventListener("submit", onStart);
+  $("queueBtn").addEventListener("click", onQueue);
+  $("queueClear").addEventListener("click", onQueueClear);
+  $("queuePrune").addEventListener("click", onQueuePrune);
+  $("queuePause").addEventListener("click", toggleQueuePause);
+  $("envSave").addEventListener("click", saveEnv);
+  $("envDismissRestart").addEventListener("click", () => showRestartBanner(false));
+  $("queueRetry").addEventListener("click", retryAllFailed);
+  $("queueBatch").addEventListener("click", () => {
+    $("batchForm").classList.toggle("hidden");
+    if (!$("batchForm").classList.contains("hidden")) $("batchText").focus();
+  });
+  $("batchSubmit").addEventListener("click", submitBatch);
+  $("batchCancel").addEventListener("click", () => {
+    $("batchForm").classList.add("hidden");
+    $("batchHint").textContent = "";
+  });
+  $("batchText").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      submitBatch();
+    }
+  });
+  $("stopBtn").addEventListener("click", onStopTask);
+  $("apApprove").addEventListener("click", () => respond("approve"));
+  $("apDeny").addEventListener("click", () => respond("deny"));
+  $("apCancel").addEventListener("click", () => respond("cancel"));
+  $("apSend").addEventListener("click", () => respond("reply"));
+  $("apReply").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); respond("reply"); }
+  });
+  $("apEdit").addEventListener("click", toggleEdit);
+  $("loadEarlier").addEventListener("click", loadEarlier);
+  $("themeBtn").addEventListener("click", toggleTheme);
+  renderExamples();
+  syncThemeBtn();
+  $("saveChipBtn").addEventListener("click", saveChip);
+  $("chipLabel").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); saveChip(); }
+  });
+  // Reveal "save as chip" once there's custom text worth keeping.
+  $("taskInput").addEventListener("input", () => {
+    const has = $("taskInput").value.trim().length >= 3;
+    $("saveForm").classList.toggle("hidden", !has);
+  });
+  $("taskInput").addEventListener("input", coachCheck);
+  $("taskInput").addEventListener("change", coachCheck);
+  initHistoryUI();
+  initReplayControls();
+  initModelMgr();
+  initProfileMgr();
+  $("schedNew").addEventListener("click", () => showSchedForm(true));
+  $("schedCancel").addEventListener("click", () => showSchedForm(false));
+  $("schedCreate").addEventListener("click", createSchedule);
+  $("schedCadence").addEventListener("change", onSchedCadenceChange);
+  $("standingSave").addEventListener("click", saveStanding);
+  $("standingClear").addEventListener("click", clearStanding);
+  loadStanding();
+  refreshSchedules();
+  // Success-by-site card: load once on boot and on first History expand -
+  // a toggle-driven fetch, not a poller; SSE covers the live event stream.
+  $("statsBox").addEventListener("toggle", () => {
+    if ($("statsBox").open && !statsLoaded) refreshStats();
+  });
+  refreshConfig();
+  wireQuickSettings();
+  wireGatePill();
+  histResetAndLoad();
+  loadAudit();
+  refreshQueue();
+  refreshPoolHealth();
+  connectBus(); // the single live stream - no polling timers anywhere
+
+  // Router boot: migrate the legacy /?session=<id> tray deep link to the
+  // hash router, then render whichever view the URL asks for.
+  const wanted = new URLSearchParams(location.search).get("session");
+  if (wanted) {
+    history.replaceState(null, "",
+      location.pathname + "#/tasks?session=" + encodeURIComponent(wanted));
+  }
+  window.addEventListener("hashchange", renderRoute);
+  renderRoute();
+  updateQueueBadge();
+  initPalette();
+});
+
+/* Pool-health strip: one header pill for the shared browser window -
+   up/down, how many parallel slots are busy, and how long since the pool
+   last had to recover something (relaunch, discard, browser loss). */
+function _ago(seconds) {
+  if (seconds < 60) return "just now";
+  if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`;
+  if (seconds < 86400) return `${Math.round(seconds / 3600)}h ago`;
+  return `${Math.round(seconds / 86400)}d ago`;
+}
+
+async function refreshPoolHealth() {
+  const pill = $("poolPill");
+  try {
+    const h = await (await fetch("/api/pool/health")).json();
+    const parts = [h.window_state === "up" ? "window up" : "window down"];
+    if (h.window_state === "up" && h.max_slots > 1) {
+      parts.push(`${h.active_slots}/${h.max_slots} slots`);
+    }
+    if (h.last_recovery) {
+      parts.push(`last recovery ${_ago(h.last_recovery.ago_s)}`);
+    }
+    pill.textContent = parts.join(" · ");
+    pill.className = "pill " + (h.health === "ok" ? "ok"
+                                : h.health === "degraded" ? "warn" : "bad");
+    const lines = [
+      `Mode: ${h.mode} (one shared window)`,
+      `Watchdog: ${h.watchdog ? "watching for external closes" : "off"}`,
+    ];
+    if (h.last_recovery) {
+      lines.push(`Last recovery: ${h.last_recovery.kind} at ${h.last_recovery.ts}`);
+    }
+    pill.title = lines.join("\n");
+  } catch {
+    pill.textContent = "pool unreachable";
+    pill.className = "pill bad";
+  }
+}
+
+async function refreshConfig() {
+  try {
+    const cfg = await (await fetch("/api/config")).json();
+    $("modelLabel").textContent = `${cfg.model} @ ${cfg.base_url}`;
+    if (cfg.gate_mode) {
+      state.gateMode = cfg.gate_mode;
+      renderGatePill();
+    }
+    // Quick-settings popover values (single hydrate point; SSE config_changed
+    // re-runs refreshConfig so every tab stays in sync).
+    if (typeof cfg.result_validation === "boolean"
+        || typeof cfg.use_vision === "boolean"
+        || typeof cfg.desktop_control === "boolean"
+        || cfg.max_steps) {
+      state.qs.resultValidation = !!cfg.result_validation;
+      state.qs.useVision = !!cfg.use_vision;
+      state.qs.desktopControl = !!cfg.desktop_control;
+      state.qs.maxSteps = cfg.max_steps;
+      renderQuickSettings();
+    }
+    const ppill = $("profilePill");
+    if (cfg.persistent_profile) {
+      ppill.textContent = "persistent profile";
+      ppill.className = "pill warn";
+      ppill.title = "Logins/cookies persist between sessions (BROWSER_PROFILE_DIR is set). See the Security note in the Safety panel.";
+      $("profileNote").classList.remove("hidden");
+    }
+    const dpill = $("desktopPill");
+    if (cfg.desktop_control) {
+      dpill.textContent = "desktop control";
+      dpill.className = "pill warn";
+      dpill.title = "Desktop actions enabled (DESKTOP_CONTROL=true). Every desktop action pauses for your approval.";
+      $("desktopNote").classList.remove("hidden");
+    }
+    const o = await (await fetch("/api/ollama/status")).json();
+    const pill = $("modelPill");
+    if (o.ok) {
+      pill.textContent = `ollama: ${o.models.length} models`;
+      pill.className = "pill ok";
+      pill.title = o.models.join("\n");
+    } else {
+      pill.textContent = "ollama offline";
+      pill.className = "pill bad";
+      pill.title = o.error || "";
+    }
+  } catch {
+    $("modelPill").textContent = "server error";
+    $("modelPill").className = "pill bad";
+  }
+}
+
+/* ------------------------------------------------- approval gate mode pill */
+/* supervised = every mutating action asks (the default). auto = MEDIUM-risk
+   actions (clicks, typing, form fills) run free; HIGH risk, passwords/cards,
+   desktop control, done, and untrusted domains still always ask. Clicking the
+   pill toggles live - the server persists to .env and broadcasts gate_changed
+   so every open tab flips together. One-way data flow: the pill renders
+   state.gateMode; only setGateMode() changes it (and only on server ack). */
+
+function renderGatePill() {
+  const pill = $("gatePill");
+  if (!pill) return;
+  pill.classList.remove("hidden");
+  const auto = state.gateMode === "auto";
+  pill.textContent = auto ? "auto" : "supervised";
+  pill.className = "pill " + (auto ? "warn" : "ok");
+  pill.title = auto
+    ? "Gate mode: AUTO - routine clicks/typing run free. Dangerous actions (passwords, payments, desktop, done) still ask. Click to switch back to supervised."
+    : "Gate mode: SUPERVISED - every mutating action asks first. Click to let routine actions run free (dangerous ones still ask).";
+}
+
+async function setGateMode(mode) {
+  try {
+    const res = await fetch("/api/gate_mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    state.gateMode = data.gate_mode;
+    renderGatePill();
+  } catch (e) {
+    toast("Gate mode unchanged", String(e.message || e), "warn");
+  }
+}
+
+async function toggleGateMode() {
+  await setGateMode(state.gateMode === "auto" ? "supervised" : "auto");
+}
+
+function wireGatePill() {
+  const pill = $("gatePill");
+  if (!pill) return;
+  pill.addEventListener("click", toggleGateMode);
+  renderGatePill();
+}
+
+/* ----------------------------------------------------- history (Phase 2) */
+/* The History view is now server-searched and paginated: the query goes to
+   /api/sessions/browse (search + status + site + date filters), rows arrive
+   50 at a time, and each row carries inline actions (open, replay, exports,
+   run again). The audit trail and the replay modal live here too. */
+const hist = { q: "", status: "", site: "", since: "", until: "",
+               offset: 0, total: 0, hasMore: false, loading: false, rows: [] };
+const AUDIT = { entries: [], total: 0, kinds: "", q: "", loading: false };
+
+const STATUS_ORDER = ["done", "error", "stopped", "cancelled", "running",
+                      "waiting", "queued", "starting"];
+const STATUS_COLORS = { done: "var(--green)", error: "var(--red)",
+                        stopped: "var(--amber)", cancelled: "var(--amber)",
+                        running: "var(--accent2)", waiting: "var(--amber)",
+                        queued: "var(--dim)", starting: "var(--dim)" };
+
+function debounce(fn, ms) {
+  let t = null;
+  return (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...args), ms);
+  };
+}
+
+function histResetAndLoad() {
+  hist.offset = 0;
+  return loadHistoryPage();
+}
+
+async function loadHistoryPage(append) {
+  if (hist.loading) return;
+  hist.loading = true;
+  try {
+    const p = new URLSearchParams({ offset: hist.offset, limit: 50 });
+    if (hist.q) p.set("q", hist.q);
+    if (hist.status) p.set("status", hist.status);
+    if (hist.site) p.set("site", hist.site);
+    if (hist.since) p.set("since", String(new Date(hist.since).getTime() / 1000 || 0));
+    if (hist.until) p.set("until", String(new Date(hist.until).getTime() / 1000 || 0));
+    const res = await fetch(`/api/sessions/browse?${p}`);
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    hist.rows = append ? hist.rows.concat(data.history) : data.history;
+    hist.total = data.total;
+    hist.hasMore = !!data.has_more;
+    hist.offset += data.history.length;
+    renderHistory();
+  } catch {
+    /* server restarting; next bus event re-triggers */
+  } finally {
+    hist.loading = false;
+  }
+}
+
+function renderHistory() {
+  const list = $("historyList");
+  list.innerHTML = "";
+  $("histCount").textContent = hist.total
+    ? `${hist.total} session${hist.total === 1 ? "" : "s"}` : "";
+  if (!hist.rows.length) {
+    list.innerHTML = '<div class="empty">No sessions match.</div>';
+    return;
+  }
+  for (const s of hist.rows) {
+    const div = document.createElement("div");
+    div.className = "session-link";
+    const when = s.created ? new Date(s.created * 1000).toLocaleString() : "";
+    const persist = s.persistent_profile
+      ? ' · <span class="persist-tag" title="Ran with a persistent profile (logins saved)">Persist</span>' : "";
+    const pool = s.pool || {};
+    const incidents = pool.incidents || [];
+    let poolTag = "";
+    if (pool.mode === "parallel") {
+      poolTag += ' · <span class="pool-tag" title="Ran as a parallel tab of the shared window">Par-tab</span>';
+    }
+    if (incidents.length) {
+      const kinds = incidents.map((i) => i.kind).join(", ");
+      poolTag += ` · <span class="pool-tag warn" title="${esc(kinds)} — the shared browser had a hiccup; the pool recovered (see the session's log)">⚠ ${incidents.length}</span>`;
+    }
+    if (s.attempt > 1 || pool.attempt > 1 || pool.retried) {
+      poolTag += ' · <span class="pool-tag" title="Browser was lost mid-run; the task auto-retried once with a fresh window">↻ retry</span>';
+    }
+    const actions = document.createElement("div");
+    actions.className = "hist-actions";
+    actions.innerHTML = `
+      <button data-act="open" title="Open this session">Open</button>
+      <button data-act="replay" title="Condensed step-by-step timeline">Replay</button>
+      <button data-act="rerun" title="Start this task again">Run again</button>
+      <button data-act="jsonl" title="Download the raw run log (JSONL)">.jsonl</button>
+      <button data-act="gates" title="Download the gate decisions (CSV)">Gates CSV</button>`;
+    actions.addEventListener("click", (e) => {
+      const act = e.target && e.target.dataset && e.target.dataset.act;
+      if (!act) return;
+      e.stopPropagation();
+      if (act === "open") openSession(s.id);
+      else if (act === "replay") openReplay(s.id, s.task);
+      else if (act === "rerun") rerunTask(s.task);
+      else if (act === "jsonl") location.href = `/api/sessions/${s.id}/export`;
+      else if (act === "gates") location.href = `/api/sessions/${s.id}/export?format=csv`;
+    });
+    div.innerHTML = `<span class="task"></span>
+      <span class="meta"><span class="status-${s.status}">${s.status}</span> · ${when}${persist}${poolTag}</span>`;
+    div.querySelector(".task").textContent = s.task || "(untitled)";
+    div.appendChild(actions);
+    div.addEventListener("click", () => openSession(s.id));
+    list.appendChild(div);
+  }
+  if (hist.hasMore) {
+    const more = document.createElement("div");
+    more.className = "empty";
+    more.style.cursor = "pointer";
+    more.style.color = "var(--accent2)";
+    more.textContent = `↓ Load more (${hist.total - hist.rows.length} older)`;
+    more.addEventListener("click", () => loadHistoryPage(true));
+    list.appendChild(more);
+  }
+}
+
+function rerunTask(task) {
+  const input = $("taskInput");
+  if (input) input.value = task || "";
+  const form = $("taskForm");
+  if (form) form.requestSubmit();
+}
+
+/* ------------------------------------------------------------- audit view */
+async function loadAudit() {
+  if (AUDIT.loading) return;
+  AUDIT.loading = true;
+  try {
+    const p = new URLSearchParams({ limit: 60 });
+    if (AUDIT.kinds) p.set("kinds", AUDIT.kinds);
+    if (AUDIT.q) p.set("q", AUDIT.q);
+    const res = await fetch(`/api/audit?${p}`);
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    AUDIT.entries = data.entries;
+    AUDIT.total = data.total;
+    renderAudit();
+  } catch {
+    /* server restarting */
+  } finally {
+    AUDIT.loading = false;
+  }
+}
+
+function renderAudit() {
+  const box = $("auditList");
+  if (!box) return;
+  box.innerHTML = "";
+  $("auditCount").textContent = AUDIT.total
+    ? `${AUDIT.total} decision${AUDIT.total === 1 ? "" : "s"}` : "";
+  if (!AUDIT.entries.length) {
+    box.innerHTML = '<div class="empty">No approvals, denials or questions recorded yet.</div>';
+    return;
+  }
+  for (const r of AUDIT.entries) {
+    const div = document.createElement("div");
+    div.className = "audit-row";
+    const when = r.ts ? new Date(r.ts).toLocaleString()
+      : (r.created ? new Date(r.created * 1000).toLocaleString() : "");
+    const cls = ["approve", "deny", "cancel", "reply", "comment", "pending", "auto"]
+      .includes(r.kind) ? r.kind : "other";
+    const what = r.question ? `❓ ${r.question}`
+      : (r.action ? `${r.action}` : "—");
+    div.innerHTML = `
+      <span class="audit-kind kind-${cls}"></span>
+      <span class="audit-main"><span class="audit-what"></span>
+        <span class="audit-sub">${esc(r.task || "")} · ${when}${r.url ? " · " + esc(r.url) : ""}${r.edited ? " · edited" : ""}${r.comment ? " · “" + esc(r.comment) + "”" : ""}</span></span>`;
+    div.querySelector(".audit-kind").textContent = r.kind;
+    div.querySelector(".audit-what").textContent = what;
+    div.addEventListener("click", () => openSession(r.session_id));
+    box.appendChild(div);
+  }
+}
+
+/* ------------------------------------------------------------ replay view */
+/* Session replay scrubber: the condensed timeline renders once; the controls
+   then step through it one entry at a time (arrow keys, slider, buttons).
+   "Gates only" filters to approval gates/questions for a per-gate walk,
+   and "raw" fetches the bounded window of raw log events around the current
+   step's seq (GET /api/sessions/{id}/log?seq=..&context=5). */
+const replay = { sid: null, steps: [], i: 0, gatesOnly: false, rawSeq: -1 };
+
+function replayVisibleIdx() {
+  if (!replay.gatesOnly) return null; // null = full timeline
+  const idx = [];
+  replay.steps.forEach((s, n) => {
+    if (s.kind === "gate" || s.kind === "question" || s.kind === "denied") idx.push(n);
+  });
+  return idx;
+}
+
+function replaySetPosition(i) {
+  const visible = replayVisibleIdx() || replay.steps.map((_, n) => n);
+  const max = visible.length - 1;
+  i = Math.max(0, Math.min(i, Math.max(0, max)));
+  replay.i = i;
+  const stepN = visible[i] ?? 0;
+  const body = $("replayBody");
+  for (const [n, row] of replay.steps.entries()) {
+    const el = body.children[n];
+    if (el) el.classList.toggle("current", n === stepN);
+  }
+  $("replayCount").textContent = `${i + 1} / ${Math.max(0, max + 1)}`;
+  const slider = $("replaySlider");
+  slider.max = Math.max(0, max);
+  slider.value = String(i);
+  $("replayPrev").disabled = i <= 0;
+  $("replayNext").disabled = i >= max;
+  if ($("replayRaw").classList.contains("on")) loadReplayRaw(stepN);
+  const cur = body.children[stepN];
+  if (cur) cur.scrollIntoView({ block: "nearest" });
+}
+
+function loadReplayRaw(stepN) {
+  const s = replay.steps[stepN];
+  if (!s) return;
+  if (s.seq === replay.rawSeq) return; // already showing this step's raw events
+  replay.rawSeq = s.seq;
+  const box = $("replayRawBox");
+  if (!box) return;
+  box.classList.remove("hidden");
+  box.textContent = "Loading raw events…";
+  fetch(`/api/sessions/${replay.sid}/log?seq=${s.seq || 0}&context=5`)
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((d) => {
+      box.innerHTML = "";
+      if (!d.events || !d.events.length) {
+        box.textContent = "(no raw events around this step)";
+        return;
+      }
+      for (const ev of d.events) {
+        const row = document.createElement("div");
+        row.className = "replay-raw-row";
+        const seq = document.createElement("span");
+        seq.className = "replay-raw-seq";
+        seq.textContent = String(ev.seq ?? "?");
+        const pre = document.createElement("pre");
+        pre.textContent = JSON.stringify(ev, null, 1);
+        row.append(seq, pre);
+        box.appendChild(row);
+      }
+    })
+    .catch(() => { box.textContent = "(raw events unavailable)"; });
+}
+
+function openReplay(sessionId, task) {
+  const modal = $("replayModal");
+  modal.classList.remove("hidden");
+  $("replayTitle").textContent = task
+    ? (task.length > 70 ? task.slice(0, 70) + "…" : task) : "Session replay";
+  replay.sid = sessionId;
+  replay.i = 0;
+  replay.rawSeq = -1;
+  $("replayControls").classList.add("hidden");
+  $("replayRawBox").classList.add("hidden");
+  $("replayRaw").classList.remove("on");
+  $("replayBody").innerHTML = '<div class="empty">Loading timeline…</div>';
+  $("replayBody").dataset.sid = sessionId;
+  fetch(`/api/sessions/${sessionId}/replay`)
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((d) => renderReplay(d))
+    .catch(() => {
+      $("replayBody").innerHTML = '<div class="empty">Could not load the timeline (missing run log?).</div>';
+    });
+}
+
+function closeReplay() {
+  $("replayModal").classList.add("hidden");
+}
+
+function initReplayControls() {
+  $("replayPrev").addEventListener("click", () => replaySetPosition(replay.i - 1));
+  $("replayNext").addEventListener("click", () => replaySetPosition(replay.i + 1));
+  $("replaySlider").addEventListener("input", () =>
+    replaySetPosition(Number($("replaySlider").value)));
+  $("replayGatesOnly").addEventListener("change", () => {
+    replay.gatesOnly = $("replayGatesOnly").checked;
+    replaySetPosition(0);
+  });
+  $("replayRaw").addEventListener("click", () => {
+    const btn = $("replayRaw");
+    btn.classList.toggle("on");
+    const box = $("replayRawBox");
+    if (btn.classList.contains("on")) {
+      btn.textContent = "raw ⌃";
+      loadReplayRaw(replayVisibleIdx()?.[replay.i] ?? replay.i);
+    } else {
+      btn.textContent = "raw ⌄";
+      box.classList.add("hidden");
+      replay.rawSeq = -1;
+    }
+  });
+}
+
+function renderReplay(d) {
+  const body = $("replayBody");
+  body.innerHTML = "";
+  if (!d.steps || !d.steps.length) {
+    replay.steps = [];
+    $("replayControls").classList.add("hidden");
+    body.innerHTML = '<div class="empty">Nothing recorded.</div>';
+    return;
+  }
+  replay.steps = d.steps;
+  replay.i = 0;
+  const fmt = (ts) => ts ? new Date(ts).toLocaleTimeString() : "";
+  for (const s of d.steps) {
+    const row = document.createElement("div");
+    row.className = `replay-step replay-${s.kind}`;
+    let main = "", sub = "";
+    if (s.kind === "gate" || s.kind === "question") {
+      const icon = s.kind === "question" ? "❓" : "🛂";
+      main = `${icon} ${s.kind === "question" ? (s.question || "question") : s.action}`;
+      sub = `risk ${s.risk || "?"}${s.url ? " · " + s.url : ""}`
+        + (s.decision ? ` · <b class="replay-decision">${esc(s.decision)}</b>` : " · <b class='replay-decision'>unresolved</b>")
+        + (s.comment ? ` · “${esc(s.comment)}”` : "");
+    } else if (s.kind === "step") {
+      main = `➡️ ${s.url || ""}`;
+      sub = `step ${s.n}`;
+    } else if (s.kind === "action_result") {
+      main = `⚙️ ${s.action}`;
+      sub = s.summary || "";
+    } else if (s.kind === "action_error") {
+      main = `❌ ${s.action}`;
+      sub = s.error || "";
+    } else if (s.kind === "denied") {
+      main = `⛔ ${s.action} denied`;
+      sub = s.comment || "";
+    } else if (s.kind === "status") {
+      main = `▪ ${s.status}`;
+      sub = s.detail || "";
+    } else {
+      main = s.kind;
+      sub = "";
+    }
+    row.innerHTML = `<span class="replay-ts">${fmt(s.ts)}</span>
+      <span class="replay-main"></span><span class="replay-sub">${sub}</span>`;
+    row.querySelector(".replay-main").textContent = main;
+    body.appendChild(row);
+  }
+  if (d.result_text) {
+    const r = document.createElement("div");
+    r.className = "replay-result";
+    r.textContent = `✔ Result: ${d.result_text}`;
+    body.appendChild(r);
+  } else if (d.error) {
+    const r = document.createElement("div");
+    r.className = "replay-result replay-error";
+    r.textContent = `✖ Error: ${d.error}`;
+    body.appendChild(r);
+  }
+  // Scrubber: enable the controls and land on the first entry.
+  const card = $("replayCard");
+  card.classList.remove("focus-mode", "show-result");
+  if (d.result_text || d.error) card.classList.add("show-result");
+  body.classList.add("jumpable");
+  $("replayControls").classList.remove("hidden");
+  $("replayGatesOnly").checked = replay.gatesOnly;
+  replaySetPosition(0);
+}
+
+/* ------------------------------------------------- history toolbar wiring */
+function initHistoryUI() {
+  $("histSearch").addEventListener("input", debounce(() => {
+    hist.q = $("histSearch").value.trim();
+    histResetAndLoad();
+  }, 300));
+  $("histSite").addEventListener("input", debounce(() => {
+    hist.site = $("histSite").value.trim();
+    histResetAndLoad();
+  }, 300));
+  $("histFrom").addEventListener("change", () => {
+    hist.since = $("histFrom").value;
+    histResetAndLoad();
+  });
+  $("histTo").addEventListener("change", () => {
+    hist.until = $("histTo").value;
+    histResetAndLoad();
+  });
+  const chips = document.querySelectorAll("#histChips button");
+  chips.forEach((b) => b.addEventListener("click", () => {
+    const wasOn = b.classList.contains("on");
+    chips.forEach((x) => x.classList.remove("on"));
+    if (!wasOn) {
+      b.classList.add("on");
+      hist.status = b.dataset.status === "all" ? "" : b.dataset.status;
+    } else {
+      hist.status = "";
+    }
+    histResetAndLoad();
+  }));
+  $("histExport").addEventListener("click", () => {
+    const p = new URLSearchParams();
+    if (hist.q) p.set("q", hist.q);
+    if (hist.status) p.set("status", hist.status);
+    if (hist.site) p.set("site", hist.site);
+    if (hist.since) p.set("since", String(new Date(hist.since).getTime() / 1000 || 0));
+    if (hist.until) p.set("until", String(new Date(hist.until).getTime() / 1000 || 0));
+    location.href = `/api/sessions/export?${p}`;
+  });
+  $("histExportJson").addEventListener("click", () => {
+    const p = new URLSearchParams({ format: "json" });
+    if (hist.q) p.set("q", hist.q);
+    if (hist.status) p.set("status", hist.status);
+    if (hist.site) p.set("site", hist.site);
+    location.href = `/api/sessions/export?${p}`;
+  });
+  $("auditKinds").addEventListener("change", () => {
+    AUDIT.kinds = $("auditKinds").value;
+    loadAudit();
+  });
+  $("auditSearch").addEventListener("input", debounce(() => {
+    AUDIT.q = $("auditSearch").value.trim();
+    loadAudit();
+  }, 300));
+  $("auditExport").addEventListener("click", () => {
+    const p = new URLSearchParams();
+    if (AUDIT.kinds) p.set("kinds", AUDIT.kinds);
+    if (AUDIT.q) p.set("q", AUDIT.q);
+    location.href = `/api/audit/export?${p}`;
+  });
+  $("replayClose").addEventListener("click", closeReplay);
+  $("replayModal").addEventListener("click", (e) => {
+    if (e.target === $("replayModal")) closeReplay(); // click outside = close
+  });
+  document.addEventListener("keydown", (e) => {
+    if ($("replayModal").classList.contains("hidden")) return;
+    const t = e.target;
+    const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+    if (e.key === "Escape") {
+      closeReplay();
+    } else if (!typing && e.key === "ArrowLeft") {
+      e.preventDefault();
+      replaySetPosition(replay.i - 1);
+    } else if (!typing && e.key === "ArrowRight") {
+      e.preventDefault();
+      replaySetPosition(replay.i + 1);
+    }
+  });
+}
+
+/* Pool lifecycle events: window opened/relaunched, launch retries, session
+   discards, per-task claims. Shown collapsed under History so flakes (e.g.
+   the window quietly relaunching after an external close) are visible.
+   Re-rendered on each pool_changed bus event (no polling). */
+async function renderPoolEvents() {
+  try {
+    const data = await (await fetch("/api/pool/events?limit=25")).json();
+    const box = $("poolEvents");
+    if (!box) return;
+    if (!(data.events || []).length) {
+      box.innerHTML = '<div class="empty">No pool events yet</div>';
+      return;
+    }
+    box.innerHTML = "";
+    const WARN = new Set(["launch_retry", "launch_failed", "relaunch_failed",
+                          "external_close_relaunch", "session_discarded",
+                          "browser_lost", "cleanup_failed"]);
+    for (const e of data.events) {
+      const div = document.createElement("div");
+      div.className = "pool-ev" + (WARN.has(e.kind) ? " warn" : "");
+      const bits = [e.ts ? e.ts.replace("T", " ").slice(11, 19) : ""];
+      let label = `<b>${esc(e.kind)}</b>`;
+      const d = e.detail || {};
+      if (e.kind === "task_started" || e.kind === "task_released") {
+        label += ` ${esc(d.mode || "")}${d.tab ? " tab " + esc(d.tab) : ""}`;
+        if (e.kind === "task_released" && d.incidents) label += ` — ${d.incidents} incident(s)`;
+      } else if (d.error) {
+        label += ` — ${esc(String(d.error).slice(0, 90))}`;
+      } else if (d.attempt) {
+        label += ` #${esc(d.attempt)}`;
+      }
+      if (e.session) label += ` [${esc(e.session)}]`;
+      div.innerHTML = `<span class="t">${esc(bits[0])}</span> ${label}`;
+      box.appendChild(div);
+    }
+  } catch { /* server restarting */ }
+}
+
+async function onStart(ev) {
+  ev.preventDefault();
+  const task = $("taskInput").value.trim();
+  if (task.length < 3) return;
+  $("startBtn").disabled = true;
+  try {
+    const res = await fetch("/api/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task }),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+    const snap = await res.json();
+    resetFeed(snap.id);
+    $("startBtn").disabled = false;
+  } catch (err) {
+    $("statusLine").textContent = `Could not start: ${err.message}`;
+    $("startBtn").disabled = false;
+  }
+}
+
+/* ---------------------------------------------------------------- queue */
+async function onQueue() {
+  const task = $("taskInput").value.trim();
+  if (task.length < 3) return;
+  $("queueBtn").disabled = true;
+  try {
+    const res = await fetch("/api/queue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task }),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+    $("taskInput").value = "";
+    $("taskInput").focus();
+    await refreshQueue();
+    await histResetAndLoad();
+  } catch (err) {
+    $("statusLine").textContent = `Could not queue: ${err.message}`;
+  } finally {
+    $("queueBtn").disabled = false;
+  }
+}
+
+async function onQueueClear() {
+  await fetch("/api/queue/clear", { method: "POST" });
+  refreshQueue();
+}
+
+async function onQueuePrune() {
+  try {
+    const res = await fetch("/api/queue/clear-finished", { method: "POST" });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+    const d = await res.json();
+    toast(d.removed ? "Queue pruned" : "Nothing to prune",
+          d.removed ? `${d.removed} finished item${d.removed === 1 ? "" : "s"} removed (${d.kept} newest kept; History keeps the full record).`
+                    : "No finished items in the queue right now.");
+  } catch (e) {
+    toast("Could not prune the queue", String(e.message || e), "warn");
+  }
+  refreshQueue();
+}
+
+async function refreshQueue() {
+  try {
+    const data = await (await fetch("/api/queue")).json();
+    const items = data.items || [];
+    // Pause state: the tag pill + the button label mirror the worker.
+    $("queuePausedTag").classList.toggle("hidden", !data.paused);
+    const pauseBtn = $("queuePause");
+    if (pauseBtn) {
+      pauseBtn.textContent = data.paused ? "Resume" : "Pause";
+      pauseBtn.title = data.paused
+        ? "Resume the worker: queued items start again"
+        : "Pause the worker: queued items wait, running items finish";
+    }
+    const list = $("queueList");
+    if (queueEditSeq > queueRenderedSeq) {
+      return; // a row is being edited inline - don't rebuild the list under it
+    }
+    queueRenderedSeq = queueEditSeq;
+    list.innerHTML = "";
+    if (!items.length) {
+      list.innerHTML = '<div class="empty">Queue is empty \u2014 add tasks with \u201c+ Queue\u201d.</div>';
+      return;
+    }
+    for (const it of items) {
+      const div = document.createElement("div");
+      div.className = "session-link";
+      div.dataset.itemId = it.id;
+      const removable = it.status === "queued";
+      const retryable = it.status === "failed";
+      div.innerHTML = `<span class="task"></span>
+        <span class="meta"><span class="status-${it.status}">${it.status}</span>${it.result_text ? " \u00b7 " + it.status : ""}</span>
+        <span class="q-actions"></span>`;
+      div.querySelector(".task").textContent = it.task;
+      if (removable) {
+        const grip = document.createElement("span");
+        grip.className = "q-grip";
+        grip.title = "Drag to reorder";
+        grip.textContent = "\u283f";
+        grip.addEventListener("pointerdown", (e) => {
+          e.preventDefault(); // the grip is the drag handle, never a click
+        });
+        div.prepend(grip);
+        const btn = document.createElement("button");
+        btn.className = "ghost q-remove";
+        btn.textContent = "\u2715";
+        btn.title = "Remove from queue";
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          await fetch(`/api/queue/${it.id}`, { method: "DELETE" });
+          refreshQueue();
+        });
+        div.querySelector(".q-actions").appendChild(btn);
+      }
+      if (retryable) {
+        const btn = document.createElement("button");
+        btn.className = "q-retry";
+        btn.textContent = "\u21bb Retry";
+        btn.title = "Re-queue this failed task";
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          const res = await fetch("/api/queue/retry", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ item_id: it.id }),
+          });
+          if (!res.ok) {
+            const detail = await res.json().catch(() => ({}));
+            toast("Could not retry", detail.detail || res.statusText, "bad");
+            return;
+          }
+          refreshQueue();
+          updateQueueBadge();
+        });
+        div.querySelector(".q-actions").appendChild(btn);
+      }
+      if (it.status === "queued") {
+        wireQueueEdit(div, it);
+      }
+      if (it.session_id) {
+        div.addEventListener("click", () => openSession(it.session_id));
+      }
+      list.appendChild(div);
+    }
+    wireQueueDrag();
+    maybeFollowNext(items);
+  } catch { /* server restarting */ }
+}
+
+/* Inline edit of a queued row's task text: double-click swaps the .task span
+   for an input; Enter/blur saves via POST /api/queue/{id}/update, Esc
+   cancels. Only queued rows are editable - a running item's text is what the
+   agent is already executing. */
+let queueEditSeq = 0;   // bumped when an editor opens; guards rebuilds
+let queueRenderedSeq = 0; // last queueEditSeq the list was rendered at
+function wireQueueEdit(row, item) {
+  const task = row.querySelector(".task");
+  if (!task) return;
+  task.classList.add("editable");
+  task.title = "Double-click to edit";
+  task.insertAdjacentHTML("beforeend", '<span class="edit-hint">edit</span>');
+  row.addEventListener("dblclick", (e) => {
+    if (e.target.closest("button, .q-grip") || task.querySelector(".q-edit")) return;
+    e.preventDefault();
+    startQueueEdit(row, item);
+  });
+}
+
+function startQueueEdit(row, item) {
+  const task = row.querySelector(".task");
+  if (!task || task.querySelector(".q-edit")) return;
+  const my = ++queueEditSeq; // any refreshQueue() while editing bails out
+  const input = document.createElement("input");
+  input.className = "q-edit";
+  input.type = "text";
+  input.value = item.task;
+  input.maxLength = 4000;
+  task.textContent = "";
+  task.appendChild(input);
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    const value = input.value.trim();
+    if (save && value && value !== item.task) {
+      try {
+        const r = await fetch(`/api/queue/${item.id}/update`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ task: value }),
+        });
+        if (!r.ok) {
+          const detail = await r.json().catch(() => ({}));
+          toast("Could not save edit", detail.detail || r.statusText, "bad");
+        }
+      } catch { /* server restarting */ }
+    }
+    queueRenderedSeq = queueEditSeq; // editing done: release the rebuild guard
+    refreshQueue(); // server response re-renders the row either way
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+    e.stopPropagation(); // global shortcuts must not fire while typing
+  });
+  input.addEventListener("blur", () => finish(true));
+}
+
+/* Drag & drop reorder (queued items only). The grip is the handle; rows
+   swap via an inset marker, and the final order is sent on drop. */
+function wireQueueDrag() {
+  const list = $("queueList");
+  let dragging = null;
+  for (const row of list.querySelectorAll(".session-link[data-item-id]")) {
+    const grip = row.querySelector(".q-grip");
+    if (!grip) continue; // running/finished rows don't reorder
+    row.draggable = true;
+    grip.addEventListener("pointerdown", () => { row.draggable = true; });
+    row.addEventListener("dragstart", (e) => {
+      dragging = row;
+      row.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+      try { e.dataTransfer.setData("text/plain", row.dataset.itemId); } catch {}
+    });
+    row.addEventListener("dragend", () => {
+      row.classList.remove("dragging");
+      for (const r of list.children) r.classList.remove("drop-target");
+      dragging = null;
+    });
+    row.addEventListener("dragover", (e) => {
+      if (!dragging || dragging === row) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      row.classList.add("drop-target");
+    });
+    row.addEventListener("dragleave", () => row.classList.remove("drop-target"));
+    row.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      row.classList.remove("drop-target");
+      if (!dragging || dragging === row) return;
+      // Reorder locally (queued rows only), then send the final id order.
+      const rows = [...list.querySelectorAll(".session-link[data-item-id]")];
+      const from = rows.indexOf(dragging);
+      const to = rows.indexOf(row);
+      if (to > from) list.insertBefore(dragging, row.nextSibling);
+      else list.insertBefore(dragging, row);
+      const order = [...list.querySelectorAll(".session-link[data-item-id]")]
+        .map((r) => r.dataset.itemId);
+      try {
+        await fetch("/api/queue/reorder", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order }),
+        });
+      } catch { /* server restarting; next queue_changed re-renders */ }
+      dragging = null;
+    });
+  }
+}
+
+/* Pause / resume the worker (Phase 6): the flag persists server-side. */
+async function toggleQueuePause() {
+  const target = !$("queuePausedTag").classList.contains("hidden"); // shown = paused
+  try {
+    const res = await fetch("/api/queue/pause", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paused: !target }),
+    });
+    if (!res.ok) throw new Error(res.status);
+  } catch {
+    toast("Could not reach the server", "Pause/resume failed.", "bad");
+  }
+  refreshQueue();
+}
+
+/* Batch paste (Phase 6): one task per line -> /api/queue/batch. */
+async function submitBatch() {
+  const lines = ($("batchText").value || "")
+    .split("\n").map((s) => s.trim()).filter(Boolean);
+  if (!lines.length) {
+    $("batchHint").textContent = "nothing to queue yet";
+    return;
+  }
+  try {
+    const res = await fetch("/api/queue/batch", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tasks: lines }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      $("batchHint").textContent = data.detail || "could not queue";
+      return;
+    }
+    toast("Batch queued", `Queued ${data.added} task${data.added === 1 ? "" : "s"}.`,
+          "", () => routeTo("queue"));
+    $("batchText").value = "";
+    $("batchForm").classList.add("hidden");
+    $("batchHint").textContent = "";
+    refreshQueue();
+    updateQueueBadge();
+  } catch {
+    $("batchHint").textContent = "could not reach the server";
+  }
+}
+
+/* Retry every failed item (Phase 6; the palette command uses this too). */
+async function retryAllFailed() {
+  try {
+    const res = await fetch("/api/queue/retry", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast("Could not retry", data.detail || res.statusText, "bad");
+      return;
+    }
+    toast(data.retried ? "Retry queued" : "Nothing to retry",
+          data.retried ? `Re-queued ${data.retried} failed task${data.retried === 1 ? "" : "s"}.`
+                       : "No failed items in the queue.",
+          "", () => routeTo("queue"));
+    refreshQueue();
+    updateQueueBadge();
+  } catch {
+    toast("Could not reach the server", "Retry failed: request error.", "bad");
+  }
+}
+
+/* Queue auto-follow (bug fix): the old onRunEnded only followed the next
+   item if it ALREADY had a session_id, but a just-queued item doesn't get
+   one until the worker starts it - so it was silently skipped. Now the
+   follow is event-driven (queue_changed bus events re-render the queue) and
+   bounded-retries until the worker assigns a session. */
+function maybeFollowNext(items) {
+  if (!state.autoFollowAfterEnd) return;
+  const next = items.find((it) => it.status === "running" || it.status === "queued");
+  if (!next) { state.autoFollowAfterEnd = false; return; } // queue drained
+  if (next.session_id) {
+    state.autoFollowAfterEnd = false;
+    if (state.followRetry) { clearTimeout(state.followRetry); state.followRetry = null; }
+    openSession(next.session_id);
+    $("statusLine").textContent = `Queue: next task (${next.status})…`;
+  } else if (state.followAttempts < 15) {
+    // Worker hasn't picked it up yet (browser busy, parallel slot opening):
+    // brief retry until it starts - never spins forever if the queue stalls.
+    state.followAttempts += 1;
+    if (state.followRetry) clearTimeout(state.followRetry);
+    state.followRetry = setTimeout(refreshQueue, 1000);
+  }
+}
+
+function onQueueChanged(_data) {
+  refreshQueue();
+  updateQueueBadge();
+}
+
+async function updateQueueBadge() {
+  try {
+    const items = (await (await fetch("/api/queue")).json()).items || [];
+    const n = items.filter((it) => it.status === "queued").length;
+    const badge = $("navQueueBadge");
+    badge.textContent = String(n);
+    badge.classList.toggle("hidden", n === 0);
+  } catch { /* server restarting */ }
+}
+
+function setStopVisible(sessionId) {
+  // The Stop button exists to work when everything else is broken - a stale
+  // approval card, a dropped SSE stream, a wedged run. It is visible whenever
+  // a specific session is open (never on a bare landing page).
+  $("stopBtn").classList.toggle("visible", !!sessionId);
+}
+
+function resetFeed(sessionId) {
+  state.sessionId = sessionId;
+  state.cursor = 0;
+  state.approvalId = null;
+  state.esGeneration += 1; // invalidate any previous stream
+  if (state.es) { state.es.close(); state.es = null; }
+  _feedTrimmed = false;
+  state.firstSeq = 0;
+  state.hasMore = false;
+  $("loadEarlier").classList.add("hidden");
+  setStopVisible(sessionId);
+  $("feed").classList.remove("hidden");
+  $("feed").innerHTML = "";
+  $("approvalCard").classList.add("hidden");
+  $("statusLine").textContent = "Starting agent…";
+  connectEvents();
+}
+
+/* ------------------------------------------------------------------ stop */
+async function onStopTask() {
+  const id = state.sessionId;
+  if (!id) return;
+  try {
+    await fetch(`/api/sessions/${id}/stop`, { method: "POST" });
+    $("statusLine").textContent = "Stopping task…";
+  } catch (err) {
+    $("statusLine").textContent = `Could not stop: ${err.message}`;
+  }
+}
+
+/* ----------------------------------------------------------------- sse */
+function connectEvents() {
+  const gen = ++state.esGeneration;
+  if (state.es) state.es.close();
+  const es = new EventSource(`/api/sessions/${state.sessionId}/events?after=${state.cursor}`);
+  state.es = es;
+  es.onmessage = (ev) => {
+    if (gen !== state.esGeneration) return; // stale stream from an old session
+    let data;
+    try { data = JSON.parse(ev.data); } catch { return; }
+    state.cursor = data.seq + 1;
+    renderEvent(data);
+  };
+  es.addEventListener("end", () => {
+    if (gen !== state.esGeneration) return;
+    es.close();
+    onRunEnded();
+  });
+  // The old UI closed the stream on any error and sat there silently - a
+  // laptop sleep, a server hiccup, or a finished-and-forgotten session meant
+  // the feed quietly died mid-task. Reconnect with backoff instead; the
+  // server resumes the event log from our cursor (or tells us it is over).
+  es.onerror = () => {
+    if (gen !== state.esGeneration) return;
+    es.close();
+    if (state.es === es) state.es = null;
+    scheduleReconnect(gen);
+  };
+}
+
+function scheduleReconnect(gen) {
+  if (gen !== state.esGeneration) return;
+  if (!state.sessionId) return;
+  setTimeout(async () => {
+    if (gen !== state.esGeneration || !state.sessionId) return;
+    try {
+      // Resync from the server's snapshot: replays anything we missed while
+      // disconnected and re-shows the approval card if one is pending.
+      const snap = await (await fetch(`/api/sessions/${state.sessionId}`)).json();
+      if (gen !== state.esGeneration) return;
+      replaySnapshot(snap);
+    } catch {
+      // server still down - try again shortly
+      setTimeout(() => scheduleReconnect(gen), 2000);
+    }
+  }, 1000);
+}
+
+function replaySnapshot(snap) {
+  // Idempotent-ish replay: clear the feed and re-render from seq 0 so a
+  // reconnect can never duplicate or skip events. The server already capped
+  // the payload (limit=200 on this fetch), so a huge run can't stall the
+  // reconnect either.
+  $("feed").innerHTML = "";
+  state.cursor = 0;
+  state.approvalId = null;
+  _feedTrimmed = false;
+  state.firstSeq = snap.first_seq || 0;
+  state.hasMore = !!snap.has_more;
+  $("loadEarlier").classList.toggle("hidden", !snap.has_more);
+  $("approvalCard").classList.add("hidden");
+  for (const ev of snap.events || []) { renderEvent({ ...ev }); state.cursor = ev.seq + 1; }
+  $("statusLine").textContent = `Status: ${snap.status}`;
+  if (snap.approval) {
+    // Re-show the pending card exactly as the backend describes it.
+    showApproval({
+      approval_id: snap.approval.approval_id,
+      kind: snap.approval.kind,
+      action: snap.approval.action,
+      params: snap.approval.kind === "question"
+        ? { question: snap.approval.params && snap.approval.params.question }
+        : snap.approval.params,
+      risk: snap.approval.risk,
+      reasons: snap.approval.reasons,
+    });
+  }
+  if (["done", "error", "cancelled", "stopped"].includes(snap.status)) {
+    onRunEnded();
+  } else {
+    connectEvents();
+  }
+}
+
+async function onRunEnded() {
+  setStopVisible(false);
+  clearProgress();
+  $("statusLine").textContent = "Session ended.";
+  $("startBtn").disabled = false;
+  hideApproval();
+  histResetAndLoad();
+  // Queue auto-advance: driven by queue_changed bus events via refreshQueue()
+  // + maybeFollowNext(), so a just-queued item without a session_id yet is
+  // followed as soon as the worker starts it (not silently skipped).
+  state.autoFollowAfterEnd = true;
+  state.followAttempts = 0;
+  await refreshQueue();
+}
+
+/* --------------------------------------------------------------- render */
+function renderEvent(ev) {
+  const feed = $("feed");
+  const row = document.createElement("div");
+  const time = (ev.ts || "").replace("T", " ").slice(11, 19) || "--:--:--";
+  let body = "";
+
+  switch (ev.kind) {
+    case "status":
+      $("statusLine").textContent = `Status: ${ev.status}`;
+      setStopVisible(!["done", "error", "cancelled", "stopped"].includes(ev.status));
+      return;
+    case "step":
+      $("statusLine").textContent = `Step ${ev.n} — thinking…`;
+      renderProgress(ev.n || 0, ev.max_steps);
+      row.className = "ev step";
+      body = `<span class="t">${time}</span><div class="body">— step ${ev.n} —</div>`;
+      break;
+    case "action": {
+      row.className = "ev action";
+      const tag = ev.risk ? `<span class="risk-tag risk-${ev.risk}">${ev.risk}</span>` : "";
+      body = `<span class="t">${time}</span><div class="body">${tag} wants to <code>${esc(ev.action)}</code> — waiting for your approval</div>`;
+      break;
+    }
+    case "approval_request":
+      showApproval(ev);
+      return;
+    case "approval_result":
+      if (ev.approval_id === state.approvalId) { state.approvalId = null; hideApproval(); }
+      return;
+    case "pool_event": {
+      // Shared-browser lifecycle: recoveries surface here so a flake is
+      // explainable without digging through server logs.
+      row.className = "ev" + (ev.warn ? " poolwarn" : "");
+      const d = ev.detail && typeof ev.detail === "object" ? ev.detail : {};
+      const extra = d.error ? ` — ${esc(String(d.error).slice(0, 90))}` : "";
+      body = `<span class="t">${time}</span><div class="body">🛟 pool: ${esc(ev.event)}${extra}</div>`;
+      break;
+    }
+    case "action_result": {
+      row.className = "ev ok";
+      const extra = ev.extracted ? ` → ${esc(ev.extracted)}` : "";
+      body = `<span class="t">${time}</span><div class="body"><code>${esc(ev.action)}</code> ok (${ev.seconds}s)${extra}</div>`;
+      break;
+    }
+    case "action_error":
+      row.className = "ev error";
+      body = `<span class="t">${time}</span><div class="body"><code>${esc(ev.action)}</code> failed: ${esc(ev.error)}</div>`;
+      break;
+    case "denied":
+      row.className = "ev denied";
+      body = `<span class="t">${time}</span><div class="body">✖ <code>${esc(ev.action)}</code> denied — ${esc(ev.comment || "")}</div>`;
+      break;
+    case "cancelled":
+      row.className = "ev cancelled";
+      $("statusLine").textContent = "Task cancelled.";
+      setStopVisible(false);
+      clearProgress();
+      body = `<span class="t">${time}</span><div class="body">Cancelled: ${esc(ev.comment || "")}</div>`;
+      break;
+    case "question":
+      row.className = "ev question";
+      body = `<span class="t">${time}</span><div class="body">❓ Agent asks: ${esc(ev.question)}</div>`;
+      showApproval(ev); // the reply card - same shape the backend sends for ask_user
+      break;
+    case "error":
+      row.className = "ev error";
+      $("statusLine").textContent = `Error: ${ev.error}`;
+      body = `<span class="t">${time}</span><div class="body">Error: ${esc(ev.error)}</div>`;
+      break;
+    case "done":
+      row.className = "ev done";
+      $("statusLine").textContent = "Done.";
+      clearProgress();
+      body = `<span class="t">${time}</span><div class="body">✔ ${esc(ev.result || "Finished.")}</div>`;
+      break;
+    default:
+      row.className = "ev";
+      body = `<span class="t">${time}</span><div class="body">${esc(JSON.stringify(ev))}</div>`;
+  }
+
+  row.innerHTML = body;
+  _appendFeed(row);
+}
+
+/* ------------------------------------------------------------- approval */
+/* Action cards approve/deny; question cards are answered with "Send reply".
+   The old UI rendered the action buttons on question cards too, so its
+   "Approve" posted action:"approve" and the server silently mapped it to a
+   reply - the button label lied about what the click did. Each card kind now
+   shows only the buttons that tell the truth, and R focuses the reply box. */
+function showApproval(ev) {
+  state.approvalId = ev.approval_id;
+  state.approval = ev;
+  state.editing = false;
+  state.cardKind = ev.kind || "action";
+  const card = $("approvalCard");
+  card.classList.remove("hidden");
+  $("apComment").value = "";
+  $("apReply").value = "";
+  const isQ = state.cardKind === "question";
+  $("apApprove").classList.toggle("hidden", isQ);
+  $("apDeny").classList.toggle("hidden", isQ);
+  $("apReply").classList.toggle("hidden", !isQ);   // the answer field: questions only
+  $("apSend").classList.toggle("hidden", !isQ);    // Send reply: questions only
+  $("apComment").classList.toggle("hidden", isQ);  // note field: action cards only
+  $("apEdit").textContent = "Edit JSON";
+  $("apParams").contentEditable = "false";
+
+  if (isQ) {
+    const q = ev.question || (ev.params && ev.params.question) || "(no question text)";
+    $("apTitle").textContent = "The agent needs an answer";
+    $("apRiskHeader").className = "risk-header medium";
+    $("apRisk").textContent = "question";
+    $("apRisk").className = "risk medium";
+    $("apAction").textContent = "ask_user";
+    $("apPlain").innerHTML = "The agent is asking: <b></b>";
+    $("apPlain").querySelector("b").textContent = q;
+    fillParamTable([["question", q]]);
+    $("apWhyBox").classList.add("hidden");
+    $("apAdvanced").open = false;
+    $("apParams").textContent = JSON.stringify(ev.params || { question: q }, null, 2);
+    $("apReply").focus();
+  } else {
+    const action = ev.action || "";
+    const risk = ev.risk || "high";
+    const params = ev.params || {};
+    $("apTitle").textContent = "The agent wants to perform an action";
+    $("apRiskHeader").className = "risk-header " + risk;
+    $("apRisk").textContent = risk;
+    $("apRisk").className = "risk " + risk;
+    $("apAction").textContent = action;
+    $("apPlain").innerHTML = "";
+    $("apPlain").appendChild(document.createTextNode(plainEnglish(action, params)));
+    fillParamTable(Object.entries(params));
+    const why = whyGated(ev);
+    $("apWhyBox").classList.remove("hidden");
+    $("apWhy").textContent = why;
+    $("apWhy").classList.toggle("hidden", !why);
+    $("apReasons").textContent = (ev.reasons || []).join(" · ");
+    $("apAdvanced").open = false;
+    $("apParams").textContent = JSON.stringify(params, null, 2);
+    $("apApprove").focus(); // the card steals focus; the feed is aria-live
+  }
+}
+
+/* One plain sentence for the known actions; falls back to a readable
+   description built from the params for anything unrecognized. */
+function plainEnglish(action, p) {
+  const val = (k) => (p[k] === undefined ? "" : String(p[k]));
+  switch (action) {
+    case "click": {
+      const t = val("text") || val("label");
+      return t ? "Clicks “" + t + "” on the page." : "Clicks an element on the page.";
+    }
+    case "type_text":
+    case "write":
+      return "Types text into " + (val("index") ? "element #" + val("index") : "a field") + ".";
+    case "navigate":
+    case "go_to_url":
+      return "Opens " + (val("url") || "a page") + " in the browser.";
+    case "search_google":
+      return "Searches Google for “" + val("query") + "”.";
+    case "extract":
+      return "Reads content from the current page (read-only).";
+    case "scroll":
+      return "Scrolls the page.";
+    case "switch_tab":
+      return "Switches to browser tab #" + val("index") + ".";
+    case "open_tab":
+      return "Opens a new tab" + (val("url") ? " at " + val("url") : "") + ".";
+    case "close_tab":
+      return "Closes browser tab #" + val("index") + ".";
+    case "upload_file":
+      return "Uploads the file at " + val("path") + " into a form.";
+    case "save_pdf":
+      return "Saves the current page as a PDF.";
+    case "done":
+      return "Ends the task and reports the result below.";
+    default: {
+      const bits = Object.keys(p).slice(0, 3)
+        .map((k) => k + ": " + String(p[k]).slice(0, 30));
+      return "Runs the “" + action + "” browser action"
+        + (bits.length ? " (" + bits.join(", ") + ")" : "") + ".";
+    }
+  }
+}
+
+/* Human-readable reason derived from the gate decision, shown under the
+   plain-English line; the raw reasons stay in "Why this is gated". */
+function whyGated(ev) {
+  const kt = ev.key_type || [];
+  if (kt.length) {
+    return "This needs your OK because it handles sensitive data: " + kt.join(", ") + ".";
+  }
+  const risk = ev.risk || "high";
+  if (risk === "high") {
+    return "This needs your OK: it can change data or state outside the page.";
+  }
+  if (risk === "medium") {
+    return "This needs your OK because it interacts with the page on your behalf.";
+  }
+  return "";
+}
+
+/* Structured param table (the primary representation); the raw JSON lives
+   behind "Advanced". Values are textContent-inserted - never HTML. */
+function fillParamTable(entries) {
+  const tbody = $("apTable").querySelector("tbody");
+  tbody.innerHTML = "";
+  const interesting = entries.filter(([k]) => k !== "question");
+  if (!interesting.length) {
+    $("apTable").classList.add("hidden");
+    return;
+  }
+  $("apTable").classList.remove("hidden");
+  for (const [k, v] of interesting) {
+    const tr = document.createElement("tr");
+    const td1 = document.createElement("td");
+    td1.className = "k";
+    td1.textContent = k;
+    const td2 = document.createElement("td");
+    td2.textContent = v === null || v === undefined ? "" : String(v);
+    tr.append(td1, td2);
+    tbody.appendChild(tr);
+  }
+}
+
+function hideApproval() {
+  state.approvalId = null;
+  $("approvalCard").classList.add("hidden");
+}
+
+function toggleEdit() {
+  state.editing = !state.editing;
+  if (state.editing) {
+    $("apParams").contentEditable = "true";
+    $("apEdit").textContent = "Save edits";
+    $("apAdvanced").open = true;
+    $("apParams").focus();
+  } else {
+    $("apParams").contentEditable = "false";
+    $("apEdit").textContent = "Edit JSON";
+    try { JSON.parse($("apParams").textContent); } catch {
+      $("apParams").style.outline = "1px solid var(--red)";
+      setTimeout(() => ($("apParams").style.outline = ""), 1200);
+      state.editing = true; // stay in edit mode on invalid JSON
+    }
+  }
+}
+
+async function respond(choice) {
+  if (!state.sessionId || !state.approvalId) return;
+  const payload = { approval_id: state.approvalId, action: choice };
+  if (choice === "reply") {
+    // Question card: the reply textarea IS the answer; no fake approve/deny.
+    const text = $("apReply").value.trim();
+    if (!text) {
+      $("statusLine").textContent = "Type a reply first (or Stop the task).";
+      $("apReply").focus();
+      return;
+    }
+    payload.reply = $("apReply").value;
+  } else if (choice !== "cancel" && !$("apComment").value.trim()) {
+    try {
+      const edited = JSON.parse($("apParams").textContent);
+      payload.params = edited;
+    } catch { /* leave params untouched if unparseable */ }
+    payload.comment = $("apComment").value.trim();
+  }
+
+  try {
+    const res = await fetch(`/api/sessions/${state.sessionId}/approval`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const detail = (await res.json().catch(() => ({}))).detail || res.statusText;
+      $("statusLine").textContent = `Approval failed: ${detail}`;
+    }
+  } catch (err) {
+    $("statusLine").textContent = `Approval failed: ${err.message}`;
+  }
+  hideApproval();
+}
+
+/* Keyboard: A/D approve/deny an action card, R focuses the reply box on a
+   question card. Only when the card is up and the user isn't typing. */
+document.addEventListener("keydown", (e) => {
+  if ($("approvalCard").classList.contains("hidden")) return;
+  const t = e.target;
+  const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+  if (typing) return;
+  if (e.key === "r" || e.key === "R") {
+    if (state.cardKind === "question") { e.preventDefault(); $("apReply").focus(); }
+  } else if (e.key === "a" || e.key === "A") {
+    if (state.cardKind !== "question") { e.preventDefault(); respond("approve"); }
+  } else if (e.key === "d" || e.key === "D") {
+    if (state.cardKind !== "question") { e.preventDefault(); respond("deny"); }
+  }
+});
+
+/* ---------------------------------------------------- command palette --- */
+/* Ctrl/Cmd+K opens a fuzzy command palette: navigation, new task, theme,
+   retry-failed, raw log. One input + one list; ↑/↓ select, ↵ runs, esc
+   closes. Scoring is plain substring/rank math - no dependencies. */
+const pal = { open: false, sel: 0, items: [], query: "" };
+
+const PALETTE_COMMANDS = [
+  { glyph: "✎", label: "New task", hint: "focus task box", kw: "start create task",
+    run: () => { routeTo("tasks"); $("taskInput").focus(); $("taskInput").select(); } },
+  { glyph: "▤", label: "Go to Queue", hint: "#/queue", kw: "queue view open",
+    run: () => routeTo("queue") },
+  { glyph: "🕘", label: "Go to History", hint: "#/history", kw: "history sessions view",
+    run: () => routeTo("history") },
+  { glyph: "◈", label: "Go to Audit log", hint: "#/audit", kw: "audit decisions view",
+    run: () => routeTo("audit") },
+  { glyph: "⚙", label: "Go to Settings", hint: "#/settings", kw: "settings config view",
+    run: () => routeTo("settings") },
+  { glyph: "💾", label: "Save pending .env changes", hint: "Settings", kw: "save env settings config write",
+    run: () => { routeTo("settings"); saveEnv(); } },
+  { glyph: "✱", label: "Toggle dark / light theme", hint: "☾ / ☀", kw: "theme dark light mode",
+    run: () => toggleTheme() },
+  { glyph: "⚙", label: "Quick settings", hint: "validation, vision, desktop, step cap", kw: "quick settings steps vision desktop validation toggles",
+    run: () => toggleQuickPanel(true) },
+  { glyph: "⛨", label: "Toggle approval gate mode", hint: state.gateMode === "auto" ? "auto → supervised" : "supervised → auto",
+    kw: "gate mode approval auto supervised permission annoying babysit",
+    run: () => toggleGateMode() },
+  { glyph: "↻", label: "Retry failed queue items", hint: "re-queue",
+    kw: "retry failed requeue queue",
+    run: () => retryAllFailed() },
+  { glyph: "🕘", label: "New scheduled task", hint: "recurring task on a cadence",
+    run: () => { routeTo("queue"); showSchedForm(true); } },
+  { glyph: "✎", label: "Edit standing instructions", hint: "applied to every task",
+    run: () => { routeTo("settings"); $("standingText").focus(); } },
+  { glyph: "✕", label: "Clear finished/failed queue items", hint: "prune (newest few kept)",
+    kw: "clear prune finished failed queue remove done cancelled",
+    run: () => { routeTo("queue"); onQueuePrune(); } },
+  { glyph: "📊", label: "Show success stats by site", hint: "History view", kw: "stats success rate site history instrument",
+    run: () => { routeTo("history"); $("statsBox").open = true; refreshStats(); } },
+  { glyph: "🗒", label: "Open raw log of the open session", hint: ".jsonl", kw: "raw log jsonl download",
+    run: () => {
+      if (!state.sessionId) { toast("No session open", "Start or open a session first.", "warn"); return; }
+      window.open(`/api/sessions/${state.sessionId}/log`, "_blank");
+    } },
+  { glyph: "⤢", label: "Go to Tasks", hint: "#/tasks", kw: "tasks home view",
+    run: () => routeTo("tasks") },
+  { glyph: "?", label: "Go to Help", hint: "#/help", kw: "help shortcuts docs",
+    run: () => routeTo("help") },
+];
+
+function paletteScore(cmd, q) {
+  if (!q) return 1; // empty query: show everything in declared order
+  const label = cmd.label.toLowerCase();
+  let score = 0;
+  if (label.startsWith(q)) score = 100;
+  else if (label.includes(q)) score = 70;
+  else {
+    const words = (cmd.kw + " " + label).split(" ");
+    const hits = words.filter((w) => w.includes(q)).length;
+    if (hits) score = 30 + hits;
+  }
+  return score;
+}
+
+function paletteFiltered() {
+  const q = pal.query.trim().toLowerCase();
+  return PALETTE_COMMANDS
+    .map((c) => ({ c, s: paletteScore(c, q) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .map((x) => x.c);
+}
+
+function renderPalette() {
+  const list = $("paletteList");
+  list.innerHTML = "";
+  pal.items = paletteFiltered();
+  if (!pal.items.length) {
+    const d = document.createElement("div");
+    d.className = "pal-empty";
+    d.textContent = "No matching command.";
+    list.appendChild(d);
+    return;
+  }
+  if (pal.sel >= pal.items.length) pal.sel = pal.items.length - 1;
+  pal.items.forEach((c, i) => {
+    const el = document.createElement("div");
+    el.className = "pal-item" + (i === pal.sel ? " sel" : "");
+    el.setAttribute("role", "option");
+    const g = document.createElement("span");
+    g.className = "pal-glyph";
+    g.textContent = c.glyph;
+    const l = document.createElement("span");
+    l.textContent = c.label;
+    const h = document.createElement("span");
+    h.className = "pal-hint";
+    h.textContent = c.hint || "";
+    el.append(g, l, h);
+    el.addEventListener("click", () => runPaletteCommand(c));
+    el.addEventListener("mousemove", () => {
+      if (pal.sel !== i) { pal.sel = i; renderPalette(); }
+    });
+    list.appendChild(el);
+  });
+  const sel = list.querySelector(".pal-item.sel");
+  if (sel) sel.scrollIntoView({ block: "nearest" });
+}
+
+function openPalette() {
+  pal.open = true;
+  pal.sel = 0;
+  pal.query = "";
+  $("paletteInput").value = "";
+  $("palette").classList.remove("hidden");
+  renderPalette();
+  $("paletteInput").focus();
+}
+
+function closePalette() {
+  pal.open = false;
+  $("palette").classList.add("hidden");
+}
+
+function runPaletteCommand(cmd) {
+  closePalette();
+  try { cmd.run(); }
+  catch (err) { console.error("palette command failed", err); }
+}
+
+function initPalette() {
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) {
+      e.preventDefault();
+      if (pal.open) closePalette(); else openPalette();
+      return;
+    }
+    // "/" focuses the task input (documented in Help) - but never while the
+    // palette is open or the user is typing somewhere else.
+    if (e.key === "/" && !pal.open) {
+      const t = e.target;
+      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+      if (!typing) {
+        e.preventDefault();
+        routeTo("tasks");
+        $("taskInput").focus();
+        return;
+      }
+    }
+    if (e.key === "s" && !pal.open) {
+      const t = e.target;
+      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+      const v = currentView();
+      if (!typing && v && v.id === "view-settings") {
+        e.preventDefault();
+        saveEnv();
+        return;
+      }
+    }
+    if (!pal.open) return;
+    if (e.key === "Escape") { e.preventDefault(); closePalette(); }
+    else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      pal.sel = Math.min(pal.sel + 1, pal.items.length - 1);
+      renderPalette();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      pal.sel = Math.max(pal.sel - 1, 0);
+      renderPalette();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (pal.items[pal.sel]) runPaletteCommand(pal.items[pal.sel]);
+    }
+  });
+  $("paletteInput").addEventListener("input", () => {
+    pal.query = $("paletteInput").value;
+    pal.sel = 0;
+    renderPalette();
+  });
+  $("palette").addEventListener("mousedown", (e) => {
+    if (e.target === $("palette")) closePalette(); // click outside = close
+  });
+  // The palette header button (a "⌘K" pill in the header) if present.
+  const btn = $("paletteBtn");
+  if (btn) btn.addEventListener("click", openPalette);
+}
+
+/* ---------------------------------------------------------------- misc */
+/* Theme toggle: flips the token set on <html>, persists the choice, and
+   keeps the button glyph honest (☀ = currently dark, click for light). */
+function themeIsLight() {
+  return document.documentElement.dataset.theme === "light";
+}
+
+function syncThemeBtn() {
+  const b = $("themeBtn");
+  b.textContent = themeIsLight() ? "☀" : "☾";
+  b.title = themeIsLight() ? "Switch to dark theme" : "Switch to light theme";
+}
+
+function toggleTheme() {
+  if (themeIsLight()) {
+    delete document.documentElement.dataset.theme;
+    try { localStorage.setItem("lpu_theme", "dark"); } catch { /* ignore */ }
+  } else {
+    document.documentElement.dataset.theme = "light";
+    try { localStorage.setItem("lpu_theme", "light"); } catch { /* ignore */ }
+  }
+  syncThemeBtn();
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
+async function openSession(sessionId) {
+  if (parseHash().view !== "tasks") {
+    // Route first (renderRoute re-invokes openSession for the actual load);
+    // set the marker synchronously so the guard prevents a double load.
+    state.sessionId = sessionId;
+    routeTo("tasks", { session: sessionId });
+    return;
+  }
+  try {
+    // limit=200: a thousands-of-steps session no longer ships its whole event
+    // log on open - the newest 200 rows load, "load earlier" pages back.
+    const snap = await (await fetch(`/api/sessions/${sessionId}?limit=${FEED_CAP}`)).json();
+    // Reopen: replay the snapshot BEFORE connecting SSE so the stream resumes
+    // at the right cursor and nothing renders twice.
+    state.sessionId = sessionId;
+    state.approvalId = null;
+    state.esGeneration += 1;
+    if (state.es) { state.es.close(); state.es = null; }
+    state.cursor = 0;
+    _feedTrimmed = false;
+    state.firstSeq = 0;
+    state.hasMore = false;
+    $("loadEarlier").classList.add("hidden");
+    setStopVisible(sessionId);
+    $("feed").classList.remove("hidden");
+    $("feed").innerHTML = "";
+    $("approvalCard").classList.add("hidden");
+    for (const ev of snap.events) { renderEvent({ ...ev }); state.cursor = ev.seq + 1; }
+    state.firstSeq = snap.first_seq || 0;
+    state.hasMore = !!snap.has_more;
+    $("loadEarlier").classList.toggle("hidden", !snap.has_more);
+    $("statusLine").textContent = `Status: ${snap.status}`;
+    if (snap.approval) {
+      showApproval({
+        approval_id: snap.approval.approval_id,
+        kind: snap.approval.kind,
+        action: snap.approval.action,
+        params: snap.approval.kind === "question"
+          ? { question: snap.approval.params && snap.approval.params.question }
+          : snap.approval.params,
+        risk: snap.approval.risk,
+        reasons: snap.approval.reasons,
+        key_type: snap.approval.key_type,
+      });
+    }
+    if (snap.result_text) {
+      const row = document.createElement("div");
+      row.className = "ev done";
+      row.innerHTML = `<span class="t"></span><div class="body">✔ ${esc(snap.result_text)}</div>`;
+      $("feed").appendChild(row);
+    }
+    if (!["done", "error", "cancelled", "stopped"].includes(snap.status)) {
+      connectEvents();
+    } else {
+      setStopVisible(false);
+    }
+  } catch {
+    // Finished sessions only keep their JSONL log on disk; unknown ids have
+    // neither. Only pop the log when it actually exists.
+    try {
+      const log = await fetch(`/api/sessions/${sessionId}/log`);
+      if (log.ok) {
+        window.open(`/api/sessions/${sessionId}/log`, "_blank");
+        return;
+      }
+    } catch { /* ignore */ }
+    $("feed").classList.add("hidden");
+    $("statusLine").textContent = "That session is no longer active (and has no log).";
+  }
+}
+
+/* --------------------------------------------------------- downloads card */
+/* Agent-written files: create_spreadsheet (and future file-writing tools)
+   land ONLY in the project's Downloads folder, so this card is a safe,
+   curated window onto what the agent produced — not a general file browser.
+   Updates live via the global event stream (downloads_changed); the refresh
+   button is a manual fallback, not a poller. */
+
+async function refreshDownloads() {
+  const list = $("downloadsList");
+  if (!list) return;
+  let data;
+  try {
+    data = await (await fetch("/api/downloads")).json();
+  } catch (e) {
+    return; // server hiccup: keep the last render
+  }
+  const card = $("downloadsCard");
+  if (card && data.dir) card.title = data.dir; // hover shows where this lives
+  const items = data.items || [];
+  $("downloadsEmpty").classList.toggle("hidden", items.length > 0);
+  list.classList.toggle("hidden", items.length === 0);
+  list.textContent = "";
+  for (const it of items.slice(0, 50)) {
+    const row = document.createElement("div");
+    row.className = "dl-row";
+    const icon = document.createElement("span");
+    icon.className = "dl-icon";
+    icon.textContent = it.name.toLowerCase().endsWith(".csv") ? "🧾" : "📊";
+    const name = document.createElement("span");
+    name.className = "dl-name";
+    name.textContent = it.name;
+    name.title = `${it.name} — ${fmtBytes(it.size)}`;
+    const size = document.createElement("span");
+    size.className = "dl-size";
+    size.textContent = fmtBytes(it.size);
+    const open = document.createElement("button");
+    open.textContent = "Open";
+    open.title = "Open with its default Windows app";
+    open.addEventListener("click", () => dlAction(it.name, "open"));
+    const reveal = document.createElement("button");
+    reveal.textContent = "Reveal";
+    reveal.title = "Show it selected in Explorer";
+    reveal.addEventListener("click", () => dlAction(it.name, "reveal"));
+    row.append(icon, name, size, open, reveal);
+    list.append(row);
+  }
+}
+
+function fmtBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function dlAction(name, action) {
+  try {
+    const res = await fetch(`/api/downloads/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    if (!res.ok) {
+      let detail = res.statusText;
+      try { detail = (await res.json()).detail || detail; } catch (e) {}
+      toast("Downloads", detail, "warn");
+    }
+  } catch (e) {
+    toast("Downloads", String(e), "warn");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  if ($("dlRefresh")) {
+    $("dlRefresh").addEventListener("click", refreshDownloads);
+    refreshDownloads();
+  }
+});
+
+/* ------------------------------------------------- scheduled tasks (Cowork) */
+/* A schedule = task text + cadence (hourly / daily HH:MM / weekly DOW HH:MM).
+   Firing enqueues the task into the normal queue - gate, approvals, watchdog
+   and history all apply exactly as if the human had typed it. The server
+   contract (lazypcuser/scheduler.py): GET/POST /api/schedules,
+   POST /api/schedules/{id}/enabled, POST /api/schedules/{id}/run-now,
+   DELETE /api/schedules/{id}; GET/PUT /api/instructions (key: text). */
+
+function schedLabel(s) {
+  if (s.cadence === "hourly") return "every hour";
+  const t = s.time || "";
+  if (s.cadence === "daily") return `daily at ${t}`;
+  const days = { mon: "Monday", tue: "Tuesday", wed: "Wednesday",
+                 thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+  return `weekly on ${days[s.weekday] || s.weekday} at ${t}`;
+}
+
+async function refreshSchedules() {
+  let list = [];
+  try {
+    const data = await (await fetch("/api/schedules")).json();
+    list = data.schedules || [];
+  } catch { return; /* server hiccup - next tick or SSE-triggered refresh retries */ }
+  $("schedulesEmpty").classList.toggle("hidden", list.length > 0);
+  const box = $("schedulesList");
+  box.innerHTML = "";
+  for (const s of list) {
+    const row = document.createElement("div");
+    row.className = "session-link";
+    const left = document.createElement("div");
+    left.style.flex = "1";
+    left.style.minWidth = "0";
+    const title = document.createElement("div");
+    title.textContent = s.task;
+    title.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+    const meta = document.createElement("div");
+    meta.className = "hint";
+    meta.textContent = schedLabel(s) +
+      (s.enabled ? "" : "  ·  paused") +
+      (s.last_run ? `  ·  last run ${s.last_run.replace("T", " ")}` : "  ·  never run") +
+      (s.enabled && s.next_run ? `  ·  next ${s.next_run.replace("T", " ")}` : "");
+    left.append(title, meta);
+    const now = document.createElement("button");
+    now.className = "ghost";
+    now.textContent = "Run now";
+    now.title = "Enqueue this task immediately without touching its cadence";
+    now.addEventListener("click", async () => {
+      try {
+        const r = await fetch(`/api/schedules/${s.id}/run-now`, { method: "POST" });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+        toast("Task queued", "The scheduled task is now in the queue like any other.", "ok");
+      } catch (e) { toast("Run now failed", String(e.message || e), "warn"); }
+      refreshSchedules();
+    });
+    const pause = document.createElement("button");
+    pause.className = "ghost";
+    pause.textContent = s.enabled ? "Pause" : "Resume";
+    pause.addEventListener("click", async () => {
+      try {
+        const r = await fetch(`/api/schedules/${s.id}/enabled`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled: !s.enabled }) });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+      } catch (e) { toast("Update failed", String(e.message || e), "warn"); }
+      refreshSchedules();
+    });
+    const del = document.createElement("button");
+    del.className = "ghost";
+    del.textContent = "✕";
+    del.title = "Delete schedule";
+    del.addEventListener("click", async () => {
+      if (!confirm("Delete this schedule?")) return;
+      await fetch(`/api/schedules/${s.id}`, { method: "DELETE" });
+      refreshSchedules();
+    });
+    row.append(left, now, pause, del);
+    box.appendChild(row);
+  }
+}
+
+function showSchedForm(show) {
+  $("schedForm").classList.toggle("hidden", !show);
+  if (show) {
+    $("schedTask").focus();
+    onSchedCadenceChange();
+  }
+}
+
+function updateSchedHint() {
+  const cad = $("schedCadence").value;
+  const t = $("schedTime").value || "09:00";
+  let label;
+  if (cad === "hourly") label = "every hour";
+  else if (cad === "daily") label = `daily at ${t}`;
+  else label = `weekly on ${$("schedWeekday").selectedOptions[0].textContent} at ${t}`;
+  $("schedHint").textContent = "Runs: " + label;
+}
+
+function onSchedCadenceChange() {
+  const cad = $("schedCadence").value;
+  $("schedTime").classList.toggle("hidden", cad === "hourly");
+  $("schedWeekday").classList.toggle("hidden", cad !== "weekly");
+  updateSchedHint();
+}
+
+async function createSchedule() {
+  const task = $("schedTask").value.trim();
+  if (!task) { $("schedTask").focus(); return; }
+  const cad = $("schedCadence").value;
+  const body = { task, cadence: cad };
+  if (cad !== "hourly") body.time = $("schedTime").value || "09:00";
+  if (cad === "weekly") body.weekday = $("schedWeekday").value;
+  try {
+    const r = await fetch("/api/schedules", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+    $("schedTask").value = "";
+    showSchedForm(false);
+    refreshSchedules();
+  } catch (err) {
+    toast("Schedule failed", String(err.message || err), "bad");
+  }
+}
+
+/* ------------------------------------------- standing instructions (Cowork) */
+
+async function loadStanding() {
+  try {
+    const data = await (await fetch("/api/instructions")).json();
+    $("standingText").value = data.text || "";
+  } catch { /* non-fatal */ }
+}
+
+async function saveStanding() {
+  const text = $("standingText").value;
+  $("standingSave").disabled = true;
+  try {
+    const r = await fetch("/api/instructions", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+    $("standingStatus").textContent = "Saved - applies to the next task that starts.";
+    toast("Standing instructions saved", "", "ok");
+  } catch (err) {
+    $("standingStatus").textContent = "";
+    toast("Save failed", String(err.message || err), "bad");
+  } finally {
+    $("standingSave").disabled = false;
+  }
+}
+
+async function clearStanding() {
+  $("standingText").value = "";
+  await saveStanding();
+}
+
+/* -------------------------------------------------------- success stats -- */
+/* /api/stats aggregates finished runs into per-site x per-status rows so the
+   History view shows WHERE the agent struggles (ebay 1/2, duckduckgo 3/6)
+   instead of one overall number. The toggle (expand/collapse) drives the
+   fetch - no polling timer; SSE has nothing to say about past aggregates. */
+
+let statsLoaded = false;
+
+async function refreshStats() {
+  try {
+    const data = await (await fetch("/api/stats?window_days=30&top=12")).json();
+    const t = data.totals || {};
+    const rows = data.sites || [];
+    let html = "<div class='stats-head'>"
+      + "<b>" + (t.all || 0) + "</b> finished runs &middot; "
+      + "<b>" + Math.round((t.success_rate_all || 0) * 100) + "%</b> done overall"
+      + " <span class='meta-info'>(last 30d: " + (t.recent || 0)
+      + " runs, " + Math.round((t.success_rate_recent || 0) * 100) + "% done)</span>"
+      + "</div>";
+    if (rows.length) {
+      html += "<table class='stats-table'><tr><th>site</th><th>runs</th>"
+        + "<th>done</th><th>rate</th><th>breakdown</th></tr>";
+      for (const r of rows) {
+        const rate = Math.round((r.success_rate || 0) * 100);
+        const cls = rate >= 80 ? "ok" : (rate >= 50 ? "warn" : "danger");
+        const breakdown = Object.entries(r.by_status || {})
+          .filter(([s]) => s !== "done")
+          .map(([s, n]) => s + ":" + n).join(" ") || "-";
+        html += "<tr><td>" + r.site + "</td><td>" + r.total + "</td><td>"
+          + r.done + "</td><td class='" + cls + "'>" + rate + "%</td><td>"
+          + breakdown + "</td></tr>";
+      }
+      html += "</table>";
+    } else {
+      html += "<div class='empty'>No finished runs yet</div>";
+    }
+    $("statsBody").innerHTML = html;
+    statsLoaded = true;
+  } catch (e) {
+    $("statsBody").innerHTML = "<div class='empty'>stats unavailable</div>";
+  }
+}
+
+/* Boot fill: the card ships open in index.html, so it must load WITHOUT a
+   toggle event - a born-open <details> never fires one and the card sat on
+   "Loading…" forever. A later user toggle re-runs this through the same
+   statsLoaded latch; a failed first attempt leaves statsLoaded false, so
+   toggling still retries. */
+refreshStats();
+
+/* --------------------------------------------- live-task progress bar --- */
+/* Driven by the session feed's step events (n / max_steps sent by the
+   runner) and cleared on run end. MAX_STEPS rides along on every step
+   event, so a settings change mid-session stays honest for the next run
+   without any extra state. _progressMax persists while no newer max has
+   arrived, so a feed that predates a step (older rows) still gets a bar. */
+let _progressMax = 0;
+
+function renderProgress(step, maxSteps) {
+  const wrap = $("progressWrap");
+  if (!wrap) return;
+  if (maxSteps) _progressMax = maxSteps;
+  const max = _progressMax || 0;
+  const pct = max ? Math.min(100, Math.round((step / max) * 100)) : 0;
+  wrap.classList.remove("hidden");
+  wrap.setAttribute("aria-valuemax", String(max));
+  wrap.setAttribute("aria-valuenow", String(step));
+  $("progressBar").style.width = pct + "%";
+  $("progressText").textContent = max ? `step ${step} / ${max}` : `step ${step}`;
+}
+
+function clearProgress() {
+  _progressMax = 0;
+  const wrap = $("progressWrap");
+  if (!wrap) return;
+  wrap.classList.add("hidden");
+  wrap.setAttribute("aria-valuenow", "0");
+  $("progressBar").style.width = "0%";
+  $("progressText").textContent = "";
+}
+
+/* ------------------------------------------------------ quick settings -- */
+/* One-click versions of the most-edited .env keys, right in the header:
+   result validation, page vision, desktop control, and the per-task step
+   cap. Same mechanics as the gate-mode pill (12-gate-mode.js): the POST
+   persists to .env (backup first), live-applies via os.environ +
+   invalidate_settings(), and broadcasts config_changed - which is the only
+   thing that flips state.qs (one-way data flow, every tab stays in sync).
+   One way it differs from the pill: the values ride on /api/config too, so
+   refreshConfig() is the single hydrate point and the SSE handler just
+   refreshes. Vision enablement is server-guarded: 409 when the active
+   model cannot read screenshots. */
+function renderQuickSettings() {
+  const qs = state.qs;
+  const v = $("qsValidation"), vis = $("qsVision"), d = $("qsDesktop"),
+        s = $("qsMaxSteps");
+  if (!v || !vis || !d || !s) return;
+  v.checked = qs.resultValidation;
+  vis.checked = qs.useVision;
+  d.checked = qs.desktopControl;
+  s.value = String(qs.maxSteps);
+}
+
+function setQuickStatus(text, isErr) {
+  const el = $("qsStatus");
+  if (!el) return;
+  el.textContent = text || "";
+  el.classList.toggle("err", !!isErr);
+}
+
+function setQuickBusy(busy) {
+  state.qs.busy = busy;
+  for (const id of ["qsValidation", "qsVision", "qsDesktop", "qsStepsApply"]) {
+    const el = $(id);
+    if (el) el.disabled = busy;
+  }
+}
+
+async function applyQuickSettings(partial) {
+  if (state.qs.busy) return;
+  setQuickBusy(true);
+  setQuickStatus("Saving…");
+  try {
+    const res = await fetch("/api/quick_settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(partial),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail || `HTTP ${res.status}`);
+    }
+    // The server ack is authoritative: adopt its payload (every tab renders
+    // the same values, and config_changed only nudges a refresh).
+    Object.assign(state.qs, {
+      resultValidation: !!data.result_validation,
+      useVision: !!data.use_vision,
+      desktopControl: !!data.desktop_control,
+      maxSteps: data.max_steps,
+    });
+    renderQuickSettings();
+    setQuickStatus(data.changed && data.changed.length
+      ? "Saved to .env (backup made first) — applied now."
+      : "No changes to save.");
+  } catch (e) {
+    renderQuickSettings(); // snap the controls back to the real values
+    setQuickStatus(String(e.message || e), true);
+    toast("Quick settings", String(e.message || e), "warn");
+  } finally {
+    setQuickBusy(false);
+  }
+}
+
+function toggleQuickSetting(key, checkboxId) {
+  const box = $(checkboxId);
+  if (!box) return;
+  applyQuickSettings({ [key]: box.checked });
+}
+
+function toggleQuickPanel(force) {
+  const pop = $("quickSettings");
+  if (!pop) return;
+  const show = force != null ? force : pop.classList.contains("hidden");
+  pop.classList.toggle("hidden", !show);
+  $("quickSettingsBtn").setAttribute("aria-expanded", String(show));
+  if (show) renderQuickSettings();
+}
+
+function wireQuickSettings() {
+  const btn = $("quickSettingsBtn");
+  const pop = $("quickSettings");
+  if (!btn || !pop) return;
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleQuickPanel();
+  });
+  // Click-outside closes (button excluded via stopPropagation above); a click
+  // inside the panel must not close it, so only outside-hits fall through.
+  document.addEventListener("click", (e) => {
+    if (!pop.classList.contains("hidden")
+        && !pop.contains(e.target) && e.target !== btn
+        && !btn.contains(e.target)) {
+      toggleQuickPanel(false);
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !pop.classList.contains("hidden")) {
+      toggleQuickPanel(false);
+    }
+  });
+  $("qsValidation").addEventListener("change",
+    () => toggleQuickSetting("result_validation", "qsValidation"));
+  $("qsVision").addEventListener("change",
+    () => toggleQuickSetting("use_vision", "qsVision"));
+  $("qsDesktop").addEventListener("change",
+    () => toggleQuickSetting("desktop_control", "qsDesktop"));
+  const apply = () => {
+    const n = Number($("qsMaxSteps").value);
+    if (!Number.isInteger(n) || n < 1 || n > 500) {
+      setQuickStatus("Steps must be a whole number between 1 and 500.", true);
+      renderQuickSettings();
+      return;
+    }
+    applyQuickSettings({ max_steps: n });
+  };
+  $("qsStepsApply").addEventListener("click", apply);
+  $("qsMaxSteps").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); apply(); }
+  });
+}
+
+/* ------------------------------------------------ boot-time assertions -- */
+/* Loads LAST (sorted after every other section). The bundle is one scope, so
+   `node --check` on the concatenation catches syntax but NOT a section that
+   renames or drops a function another section calls - that only surfaces as
+   a mid-session ReferenceError. These typeof probes pin the cross-section
+   contract the moment the page loads instead. Add a symbol here whenever a
+   new cross-section function appears. */
+(function () {
+  const required = {
+    connectBus: "04-global-event-stream",
+    routeEvent: "04-global-event-stream",
+    routeTo: "06-app-shell-phase-3",
+    toggleTheme: "22-misc",
+    refreshQueue: "16-queue",
+    retryAllFailed: "16-queue",
+    onQueuePrune: "16-queue",
+    histResetAndLoad: "12-history-phase-2",
+    toggleGateMode: "12-gate-mode",
+    renderProgress: "26-progress",
+    clearProgress: "26-progress",
+    renderQuickSettings: "27-quick-settings",
+    wireQuickSettings: "27-quick-settings",
+    showSchedForm: "24-schedules",
+    createSchedule: "24-schedules",
+    loadStanding: "24-schedules",
+    saveStanding: "24-schedules",
+    refreshSchedules: "24-schedules",
+    refreshStats: "25-stats",
+  };
+  const missing = Object.keys(required).filter((fn) => typeof window[fn] !== "function");
+  if (missing.length) {
+    console.error("[lazy] missing cross-section functions:", missing.join(", "));
+    // DOMContentLoaded so boot()/toast have a body to talk to.
+    document.addEventListener("DOMContentLoaded", () => {
+      try {
+        toast("UI failed to load fully",
+          "Missing: " + missing.join(", ") + " - reload or check the server console.",
+          "error");
+      } catch (_e) { /* toast itself missing - console already said it */ }
+    });
+  }
+})();
+
+</script>
+
+</body>
+</html>
