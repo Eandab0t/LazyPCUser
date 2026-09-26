@@ -1,37 +1,37 @@
 /* ------------------------------------------------- example task patterns */
-/* Clickable chips under the task box. Each is a best-practice brief:
-   site + concrete goal + output format + explicit off-limits. The
-   "stop and ask instead of guessing" clause matters: it gives the agent a
-   safe exit when a page doesn't match, instead of improvising. */
+/* Clickable chips under the task box. Each is a short, natural task starter
+   a regular person would actually type — but every one still carries the
+   three things a good brief needs (a where, a report-back, and one fence),
+   so the coach lights up green when one is loaded. */
 const EXAMPLE_TASKS = [
   {
-    cat: "school",
-    label: "assignment check",
-    text: "Log into my school portal, open the assignments page, and list every assignment with its due date and whether it's submitted. If the login page or portal looks different than expected, stop and ask me instead of guessing.",
+    cat: "School",
+    label: "check assignments",
+    text: "Check my school portal for assignments that are due soon and tell me which ones I haven't submitted yet. Don't submit anything — just report.",
   },
   {
-    cat: "school",
-    label: "download handouts",
-    text: "Go to my school portal's course page and download this week's syllabus and any posted handouts into my Downloads folder. Tell me the exact filenames you saved. If a file needs a login or verification I haven't done, ask me and wait.",
+    cat: "School",
+    label: "get handouts",
+    text: "Download this week's files from my course page into my Downloads folder and tell me the filenames. If something needs a login I haven't done, ask me first.",
   },
   {
-    cat: "ebay",
-    label: "deal hunt",
-    text: "Search eBay for a used ThinkPad T480 under $50 with at least 8GB RAM. Compare the first two pages of listings and give me a ranked shortlist: item title, price, shipping cost, condition, seller rating, and the listing URL. Do not buy anything, watch anything, or contact any seller — research only.",
+    cat: "Shopping",
+    label: "find a deal",
+    text: "Search eBay for a used ThinkPad T480 under $50 and give me a shortlist of the best three with prices and links. Research only — don't buy or contact anyone.",
   },
   {
-    cat: "ebay",
-    label: "sold-price check",
-    text: "On eBay, search for “NES console” and then filter to Sold listings. Report the 5 most recent sold prices with their dates so I know what mine is worth. Do not list anything or change any of my account settings.",
+    cat: "Shopping",
+    label: "price check",
+    text: "Look up recent sold prices for a used NES console on eBay and tell me the last five prices with dates. Don't list anything or change my account.",
   },
   {
-    cat: "accounts",
-    label: "trial audit",
-    text: "Log into <site> and check whether I have an active paid subscription or free trial. Report the plan, renewal date, and price. Do not cancel, change payment methods, or edit any settings — just report. If you can't find the subscription page, ask me.",
+    cat: "Accounts",
+    label: "subscription audit",
+    text: "Check whether I have any active paid subscriptions on <site> and report the plan, price, and renewal date. Don't cancel or change anything.",
   },
   {
-    cat: "accounts",
-    label: "supervised signup",
-    text: "Walk me through creating an account on <site>. Fill in only the fields I type in chat and confirm each form with me before submitting. If a CAPTCHA, email/SMS code, or phone verification appears, stop and let me handle it. Never invent answers about me.",
+    cat: "Accounts",
+    label: "new account",
+    text: "Help me create an account on <site>. Ask me for each detail instead of guessing, and pause if a CAPTCHA or verification code shows up.",
   },
 ];

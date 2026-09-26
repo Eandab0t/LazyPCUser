@@ -196,15 +196,15 @@ def main() -> int:
                    "first visit: prefers-color-scheme: light boots light (OS fallback)")
             _check(page.evaluate(
                 "getComputedStyle(document.body).backgroundColor")
-                in ("rgb(244, 246, 250)", "rgb(244,246,250)"),
-                "light token set is applied (body bg #f4f6fa)")
+                in ("rgb(245, 246, 248)", "rgb(245,246,248)"),
+                "light token set is applied (body bg #f5f6f8)")
             page.click("#themeBtn")
             _check(page.evaluate("document.documentElement.dataset.theme === undefined"),
                    "toggle to dark: no data-theme attribute (absence = dark)")
             _check(page.evaluate(
                 "getComputedStyle(document.body).backgroundColor")
-                in ("rgb(14, 17, 22)", "rgb(14,17,22)"),
-                "dark token set is applied (body bg #0e1116)")
+                in ("rgb(16, 19, 24)", "rgb(16,19,24)"),
+                "dark token set is applied (body bg #101318)")
             _check(page.evaluate("localStorage.getItem('lpu_theme')") == "dark",
                    "choice persisted in localStorage")
             _check(page.evaluate("document.getElementById('themeBtn').textContent") == "\u263e",
@@ -214,7 +214,7 @@ def main() -> int:
                    "reload restores saved dark (FOUC-free bootstrap ran)")
             _check(page.evaluate(
                 "getComputedStyle(document.body).backgroundColor")
-                in ("rgb(14, 17, 22)", "rgb(14,17,22)"),
+                in (                "rgb(16, 19, 24)", "rgb(16,19,24)"),
                 "dark tokens live after reload")
             page.click("#themeBtn")
             _check(page.evaluate("localStorage.getItem('lpu_theme')") == "light",
@@ -226,7 +226,7 @@ def main() -> int:
                    "reload restores saved light (FOUC-free bootstrap ran)")
             _check(page.evaluate(
                 "getComputedStyle(document.body).backgroundColor")
-                in ("rgb(244, 246, 250)", "rgb(244,246,250)"),
+                in (                "rgb(245, 246, 248)", "rgb(245,246,248)"),
                 "light tokens live after reload")
             page.click("#themeBtn")  # back to dark for the remaining scenarios
             _check(page.evaluate("document.documentElement.dataset.theme === undefined"),

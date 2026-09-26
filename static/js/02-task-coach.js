@@ -4,15 +4,15 @@
    heuristics — no LLM call, updates as you type. Misses hint, never block. */
 const COACH = {
   goal: {
-    el: "coach_goal", miss: "name the site or app — “where” comes first",
+    el: "coach_goal", label: "where", miss: "name the site or app — “where” comes first",
     check: (t) => /\b(site|portal|ebay|amazon|wikipedia|google|gmail|outlook|email|inbox|calendar|drive|docs|canvas|blackboard|github|youtube|reddit|notion|slack|teams|discord|steam|shop|store|website|web page|page|url|\.com|\.org|\.edu|\.net)\b/i.test(t) || /https?:\/\//i.test(t),
   },
   output: {
-    el: "coach_output", miss: "say what to report back — a list, a price, a file, a yes/no",
+    el: "coach_output", label: "what to report", miss: "say what to report back — a list, a price, a file, a yes/no",
     check: (t) => /\b(list|report|tell me|show me|summar(y|ize)|table|shortlist|rank|compare|export|download|save (it|the|my)|write|extract|find me|give me|count|how many|price|dates?|names?|emails?|filenames?)\b/i.test(t),
   },
   limits: {
-    el: "coach_limits", miss: "add one fence: “do not buy/contact/delete…” or “research only”",
+    el: "coach_limits", label: "limits", miss: "add one fence: “do not buy/contact/delete…” or “research only”",
     check: (t) => /\b(do not|don't|never|without my|only (research|report|read|look)|no (buying|purchases|payments|signups|deletions?|downloads)|research only|read.only|just (report|check|look|read)|don.?t (buy|pay|submit|delete|contact|sign|post|send|install|click))\b/i.test(t),
   },
 };
@@ -30,7 +30,7 @@ function coachCheck() {
     const spec = COACH[key];
     const el = $(spec.el);
     const ok = spec.check(trimmed);
-    el.textContent = (ok ? "● " : "○ ") + key;
+    el.textContent = (ok ? "● " : "○ ") + (spec.label || key);
     el.title = ok ? "" : spec.miss;
     el.className = "coach-item " + (ok ? "ok" : "miss");
     if (!ok) misses.push(spec.miss);
