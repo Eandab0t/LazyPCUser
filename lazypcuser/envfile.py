@@ -280,6 +280,10 @@ def update_env(updates: dict[str, str], *, backup: bool = True) -> dict:
     # unambiguous).
     for i, line in enumerate(lines):
         stripped = line.strip()
+        if stripped.startswith("export "):
+            # parse() tolerates an 'export ' prefix; the write pass must too,
+            # or the key looks new and the appended copy is ignored on read.
+            stripped = stripped[7:].lstrip()
         if stripped.startswith("#") or "=" not in stripped:
             continue
         key = stripped.partition("=")[0].strip()

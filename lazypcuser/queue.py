@@ -19,6 +19,7 @@ import json
 import time
 import uuid
 from dataclasses import dataclass
+from dataclasses import fields as fields_of
 from typing import Any, Callable
 
 import lazypcuser
@@ -82,8 +83,13 @@ class TaskQueue:
                 self.paused = bool(raw.get("paused", False))
             else:
                 items_raw = raw
+            fields = {f.name for f in fields_of(QueueItem)}
             for d in items_raw:
-                item = QueueItem(**d)
+                if not isinstance(d, dict):
+                    continue
+                # Ignore unknown/extra fields from newer or older versions
+                # instead of failing the whole load and losing the queue.
+                item = QueueItem(**{k: v for k, v in d.items() if k in fields})
                 if item.status == "running":
                     item.status = "cancelled"
                     item.error = "interrupted by server restart"
