@@ -160,6 +160,9 @@ sandbox their data.
 | GET | `/api/audit` | Approval/denial trail (`/export` for CSV) |
 | GET/POST | `/api/env` | Read/validate/save `.env` (backed up) |
 | GET | `/api/sessions/{id}/replay` | Condensed per-gate timeline |
+| GET/POST | `/api/schedules` | List / create scheduled tasks; `/{id}/enabled`, `/{id}/run-now`, `DELETE /{id}` |
+| GET/PUT | `/api/instructions` | Standing instructions text injected into every task prompt |
+| POST | `/api/queue/clear-finished` | Drop finished queue items; optional `{"keep": N}` (default keeps a few) |
 
 The UI keeps itself live with one SSE subscription — no polling timers.
 
