@@ -200,7 +200,11 @@ class ScheduleStore:
             # running (the last fire hasn't drained yet), skip this period.
             # An hourly "check grades" whose run takes 70 minutes must not
             # stack a second copy while the first is still going.
-            pending = {getattr(i, "task", "") for i in getattr(enqueue, "__self__", enqueue).items}
+            owner = getattr(enqueue, "__self__", enqueue)
+            # Only queued/running work blocks a fire: a finished item with the
+            # same text must not stop the schedule from running again.
+            pending = {getattr(i, "task", "") for i in getattr(owner, "items", ())
+                       if getattr(i, "status", "") in ("queued", "running")}
             if sched["task"] in pending:
                 continue
             try:
